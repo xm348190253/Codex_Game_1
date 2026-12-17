@@ -85,3 +85,54 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
  .tools{flex-direction:column}#mission{top:calc(var(--top) + 54px)}
  #sound{order:2}
 }
+#raid{position:absolute;top:calc(var(--top) + 83px);right:var(--gap);display:flex;align-items:center;border-radius:16px;padding:7px 13px 9px 7px;gap:7px;text-align:left;letter-spacing:.3px}
+#bearIcon{font-size:48px;line-height:1;filter:drop-shadow(0 2px #102137)}
+#raid b{color:#ffdc69;font:900 17px system-ui;margin-left:7px}
+#raid small{display:block;color:#d3ecff;font-size:12px;line-height:1.65}
+#raid i,.health{display:block;background:#122539;border-radius:10px;padding:2px;box-shadow:0 1px #ffffff50}
+#raid em,.health i{display:block;height:6px;border-radius:10px;background:linear-gradient(#99fe97,#43bb68)}
+#raid.danger,#drum{background:linear-gradient(#b84736,#772b2c);border-color:#522433;box-shadow:inset 0 2px #ffc88b77,0 3px #4c2231,0 5px 11px #27102344}
+#raid.danger small{color:#fff6db}
+#drum{position:absolute;right:var(--gap);bottom:calc(var(--bottom) + 110px);width:83px;height:83px;border:3px solid #ffdb74;border-radius:50%;line-height:1;font-size:14px;text-shadow:0 2px #561d18}
+#drum svg{display:block;font-size:48px;margin:-4px auto 1px}
+#defend{background:linear-gradient(#579fca,#225588)}
+.health{width:52px;border:1px solid #ffffffbd;box-shadow:0 2px 4px #0003}
+.health.red i{background:linear-gradient(#ff8d65,#ef3d26)}
+.health.blue{width:99px}
+.health.blue i{background:#5de0ff}
+#world .health[hidden]{display:none}
+#overlay{z-index:5}
+#overlay [hidden]{display:none}
+#defenseInfo{color:#ffde84;font-size:15px;margin:0 auto 12px}
+.defense .row small{font-size:12px}
+.defense .row{gap:7px}
+.defense .row button{font-size:14px}
+.defense .action{padding:9px 13px}
+.defense .row button svg{margin-right:2px}
+.defense h2{margin-bottom:5px}
+.defense p{line-height:1.55}
+#shade.danger{box-shadow:inset 0 0 65px #cd2a1445}
+#shade.strike{box-shadow:inset 0 0 95px #ff2100ad}
+@media(max-width:1000px){#hint{display:none}}
+@media(max-width:780px),(max-height:540px){
+ #raid{top:calc(var(--top) + 57px);padding:4px 7px 6px 3px;gap:3px;font-size:13px;border-radius:12px}
+ #bearIcon{font-size:34px}
+ #raid b{font-size:13px;margin-left:4px}
+ #raid small{font-size:10px}
+ #raid em{height:4px}
+ #drum{width:64px;height:64px;bottom:calc(var(--bottom) + 80px);font-size:12px}
+ #drum svg{font-size:36px}
+ .health{width:40px}.health i{height:4px}
+ #toast{max-width:94%;font-size:13px}
+}
+@media(max-width:540px){
+ #raid{top:calc(var(--top) + 90px)}
+ #mission{max-width:48vw}
+ .defense .row{padding:8px}
+ .defense .row>svg{font-size:32px}
+ .defense .action{padding:8px 9px}
+}
+@media(max-width:360px){
+ #pad{width:80px;height:80px;left:12px}nav{gap:6px}
+ #mission{max-width:44vw}#mission svg{display:none}
+}

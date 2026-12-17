@@ -2,11 +2,15 @@ import * as T from 'three'
 import {group,log,cyl,rock,soft,bake,pine,landscape,firepit,rnd,riverX} from './art'
 import {lumberjack,construction,building} from './actors'
 import {icon} from './icons'
+import {newSiege,fronts,count,towerDamage,towerAt,gateZ,bearZ,incoming,costs,fortify,startWave,retry,damage,drum,tick} from './siege'
+import {guardScene} from './guards'
 const $=id=>document.getElementById(id),clamp=(a,min,max)=>Math.max(min,Math.min(a,max))
 const storage='cedar-camp-v1'
 const state={stage:0,paid:0,wood:0,gold:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0}
 try{Object.assign(state,JSON.parse(localStorage.getItem(storage)||'{}'))}catch{}
-function save(){try{localStorage.setItem(storage,JSON.stringify(state))}catch{}}
+const siege=state.siege={...newSiege(),...state.siege}
+let resetting=false
+function save(){if(!resetting)try{localStorage.setItem(storage,JSON.stringify(state))}catch{}}
 const tasks=[
  ['伐木场',3.7,-1.05,6,'伐木工自动采集和运送木材'],
  ['保暖帐篷',-3.6,5.85,12,'一位新伙伴加入伐木队'],
@@ -57,11 +61,27 @@ function sync(){
  save()
 }
 function show(name){
+ if(siege.failed)name='lost'
  page=name;keys.clear();release();$('overlay').hidden=!page
+ $('close').hidden=page==='lost'
+ $('content').className=page==='defense'?'defense':''
  if(!page)return
  const action=(cmd,s,cls='',disabled=false)=>`<button class="action ${cls}" data-cmd="${cmd}" ${disabled?'disabled':''}>${s}</button>`
  let s=''
- if(page==='plans'){
+ if(page==='defense'){
+  const prices=costs(siege)
+  const rows=['西弩塔','东弩塔','南北拒马','修复营地'].map((label,i)=>{
+   const lv=i<2?siege.towers[i]:siege.wall,price=prices[i]
+   const next=lv>0&&lv<3?'升级后':''
+   const hint=i<2?next+'每发 '+towerDamage(Math.min(lv+1,3))+' 伤害':i===2?next+'每侧 '+Math.min(3,lv+1)*65+' 耐久':'篝火 +40 · 拒马各 +65'
+   return '<div class="row">'+icon(['tower','tower','wall','hammer'][i])+'<div>'+label+(i<3&&lv?' Lv.'+lv:'')+'<small>'+hint+'</small></div>'+action('fort'+i,price==null?(i===3?'完好':'满级'):(i===3?'修复':lv?'升级':'建造')+icon('wood')+price,'',price==null||price>state.wood)+'</div>'
+  }).join('')
+  s='<h2>营地防御</h2><p id="defenseInfo">背包木材 '+state.wood+'　·　篝火 '+siege.fire+'/100</p>'+rows+
+   '<p>第 '+siege.wave+' 波 · '+fronts(siege)+' · '+count(siege)+' 只北极熊'+(siege.wave%3===0?'（含头熊）':'')+'<br>点击熊追击，靠近自动挥斧。战鼓能击退熊群。<br>弩塔自动射击，拒马拦住熊群，损坏后可修复。</p>'+
+   action('lumber','去伐木','secondary')+action('intercept',siege.active?'迎击熊群':'提前迎战')
+ }else if(page==='lost'){
+  s='<div style="font-size:74px">'+icon('bear')+'</div><h2>篝火熄灭了</h2><p>第 '+siege.wave+' 波突破了防线。基地和物资已保留。<br>重燃篝火后，拒马恢复，另有 45 秒备战。</p>'+action('retry','重燃篝火')
+ }else if(page==='plans'){
   s='<h2>营地建设</h2>'+tasks.slice(0,stageDone()?6:5).map(([name,,,n,bonus],i)=>`<div class="row">${icon(i<state.stage?'crest':'hammer')}<div>${name}<small>${bonus}</small></div><strong>${i<state.stage?'已完成':i===state.stage?state.paid+' / '+n:n+' 木材'}</strong></div>`).join('')+'<p>工人会协助备料，最后 3 根木材由你交付。</p>'+action('go',state.wood?'前往交付':'前往伐木')
  }else if(page==='shop'){
   s='<h2>装备升级</h2><p>可用金币　'+icon('gold')+' '+state.gold+'　·　伐木和建造可获得金币</p>'+upgrades.map(u=>{
@@ -73,14 +93,33 @@ function show(name){
  }else if(page==='reset'){
   s='<h2>重新开局？</h2><p>将清除本机的营地、木材和装备进度。</p>'+action('pause','取消','secondary')+action('erase','确认重新开始')
  }else{
-  s='<h2>游戏暂停</h2><p>点击松树或工地，角色会自动走过去。<br>也可以拖动摇杆，或用 WASD、方向键移动。<br>停在树边自动砍伐，靠近工地自动交付。<br>点左侧任务可前往目标，按 Esc 暂停。</p><p>累计采集 '+state.total+' 根木材　·　庆典 '+state.feasts+' 次</p>'+action('reset','重新开局','secondary')+action('back','继续游戏')
+  s='<h2>游戏暂停</h2><p>点击目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边自动砍伐，靠近工地自动交付。<br>点击防御，用背包木材建造弩塔、拒马。<br>点击熊追击，按空格或敲战鼓震退熊群。</p><p>已守住 '+(siege.wave-1)+' 波　·　击退 '+siege.kills+' 只北极熊<br>累计采集 '+state.total+' 根木材　·　庆典 '+state.feasts+' 次</p>'+action('reset','重新开局','secondary')+action('back','继续游戏')
  }
  $('content').innerHTML=s
 }
 $('content').onclick=e=>{
  const cmd=e.target.closest('button')?.dataset.cmd;if(!cmd)return
- if(cmd==='erase'){try{localStorage.removeItem(storage)}catch{}location.reload();return}
+ if(cmd==='erase'){resetting=true;try{localStorage.removeItem(storage)}catch{}location.reload();return}
  if(cmd==='reset'||cmd==='pause')return show(cmd)
+ if(cmd==='retry'){retry(siege);sync();show('');chime();return}
+ if(cmd.startsWith('fort')){
+  const i=Number(cmd.slice(-1))
+  if(fortify(siege,i,state)){
+   const v=i<2?towerAt(i):{x:0,z:0}
+   if(i===2||i===3&&siege.wall){
+    for(const b of siege.enemies)if(b.hp&&b.distance<gateZ+1.2){b.distance=gateZ+1.2;b.windup=0}
+   }
+   sync();show('');burst(v.x,v.z,18);chime()
+   toast(['西弩塔就绪','东弩塔就绪','南北拒马就绪','营地已修复'][i])
+  }
+  return
+ }
+ if(cmd==='lumber'){show('');if(state.wood===capacity())toast('木材已满，可直接建造防御设施');else go(nearest(pos),'tree');return}
+ if(cmd==='intercept'){
+  show('')
+  if(!siege.active){startWave(siege);combatEvent('start')}
+  intercept();return
+ }
  const u=upgrades.find(a=>a[0]===cmd)
  if(u){
   if(state[cmd]<3&&state.gold>=cost(u)){state.gold-=cost(u);state[cmd]++;chime();sync();show('shop')}
@@ -91,6 +130,11 @@ $('content').onclick=e=>{
 $('overlay').onclick=e=>{if(e.target===$('overlay'))show('')}
 $('close').onclick=()=>show('')
 $('shop').onclick=()=>show('shop')
+$('defend').onclick=()=>show('defense')
+$('defend').innerHTML=icon('shield')+'防御'
+$('bearIcon').innerHTML=icon('bear')
+$('raid').onclick=()=>siege.active?intercept():show('defense')
+$('drum').onclick=()=>drum(siege,combatEvent)
 $('plans').onclick=$('camp').onclick=()=>show('plans')
 $('pause').onclick=()=>show('pause')
 $('sound').onclick=()=>{state.muted=!state.muted;audioStart();beep(662);sync()}
@@ -109,7 +153,7 @@ sun.position.set(-8,13,6);sun.castShadow=true
 sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:.1,far:48})
 sun.shadow.normalBias=.022;sun.shadow.bias=-.00022;scene.add(sun)
 const tilt=.813,sin=Math.sin(tilt),cos=Math.cos(tilt)
-let width,height,viewH,unit,cx=0,cz=.59
+let width,height,viewH,unit,cx=0,cz=.59,battleZoom=0
 function resize(){
  width=innerWidth;height=innerHeight
  viewH=Math.min(18,Math.max(11.85,Math.min(17,20.9*height/width)))
@@ -138,6 +182,7 @@ build(0,-3.58,-1.41)
 for(let j=0;j<state.stage;j++)build(j+1,tasks[j][1],tasks[j][2])
 const trees=[],stumps=group(scene)
 function addTree(x,z,s){
+ if(Math.abs(x)<1.97&&Math.abs(z)>4)x=Math.sign(x)*1.93
  const g=pine(scene,x,z,s,Math.floor(rnd()*6))
  const stump=group(stumps,x,0,z)
  cyl(stump,0x693723,0,.175,0,.235,.35,.89,8);cyl(stump,0xf7b265,0,.355,0,.181,.02,1,8)
@@ -147,11 +192,12 @@ function addTree(x,z,s){
 for(const a of [[-2.68,3.48,.96],[-5.39,2.36,1.07],[-5.97,-.66,.78],[3.13,3.49,.93],[5.37,2.31,1.08],[6.62,.26,1.12],[-1.28,-4.84,1.08],[1.04,-5.48,.85],[-5.91,-4.93,.97],[5.85,-4.62,1.17],[-1.55,6.42,.83],[1.68,6.81,.99]])addTree(...a)
 for(let i=0;i<420;i++){
  const x=rnd()*28-14,z=rnd()*26-13
- if(Math.hypot(x,z)>13.4||Math.abs(riverX(z)-x)<1.64||(Math.abs(x)<6.46&&Math.abs(z)<8.3)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.43))continue
+ if(Math.hypot(x,z)>13.4||Math.abs(riverX(z)-x)<1.64||Math.abs(x)<1.95||(Math.abs(x)<6.46&&Math.abs(z)<8.3)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.43))continue
  addTree(x,z,.69+rnd()*.72)
 }
 bake(stumps)
 const hero=lumberjack(scene),pos=hero.root.position;pos.set(.1,0,2.92);hero.turn.rotation.y=-.27
+const drawGuards=guardScene(scene,$('world'))
 const workers=[]
 function hire(){
  const model=lumberjack(scene,true)
@@ -182,6 +228,7 @@ const snowGeo=new T.BufferGeometry();snowGeo.setAttribute('position',new T.Buffe
 const snowfall=new T.Points(snowGeo,new T.PointsMaterial({color:0xffffff,size:3,transparent:true,opacity:.82,depthWrite:false}));snowfall.frustumCulled=false;scene.add(snowfall)
 function effects(dt){
  fire(time)
+ campfire.visible=!siege.failed
  for(let i=tosses.length-1;i>=0;i--){
   const {m,x,z,target,start}=tosses[i],u=Math.min(1,(time-start)*3.6)
   m.position.set(x+(target.x-x)*u,1.12+Math.sin(u*Math.PI)*.79-u*.91,z+(target.z-z)*u)
@@ -218,7 +265,8 @@ function effects(dt){
    if(time>=t.respawn&&Math.hypot(pos.x-t.x,pos.z-t.z)>1.25){t.g.visible=true;t.hp=6;t.respawn=0;t.g.scale.setScalar(.04)}
   }else{
    t.g.rotation.z=t.shake>time?.094*Math.sin((t.shake-time)*36):0
-   const shrink=Math.abs(pos.x-t.x)<.82*t.s&&pos.z<t.z-.24&&pos.z>t.z-t.s*3.1
+   const shrink=Math.abs(pos.x-t.x)<.82*t.s&&pos.z<t.z-.24&&pos.z>t.z-t.s*3.1 ||
+    siege.active&&Math.abs(t.x)<2.1&&Math.abs(t.z)>3.2
    const s=t.s*(shrink?.38:1)
    if(Math.abs(t.g.scale.x-s)>.002)t.g.scale.setScalar(T.MathUtils.lerp(t.g.scale.x,s,Math.min(1,dt*9)))
   }
@@ -278,10 +326,11 @@ function begin(){$('hint').style.opacity=0;audioStart()}
 function go(v,kind='ground'){
  if(!v)return
  begin()
+ if(kind!=='bear')prey=null
  if(kind==='tree'&&state.wood===capacity()){toast('背包已满，去工地交付木材吧');go(site(),'site');return}
- destination={v,kind,path:route(pos,v,kind==='tree'?1.18:kind==='site'?1.42:.26)}
+ destination={v,kind,path:route(pos,v,kind==='tree'?1.18:kind==='site'?1.42:kind==='bear'?1.52:.26)}
  if(kind==='tree')aimTree=v
- beep(423,.11,'sine',.04,0,610)
+ if(kind!=='bear')beep(423,.11,'sine',.04,0,610)
 }
 function mission(){
  if(state.wood)go(site(),'site')
@@ -321,7 +370,7 @@ function fell(t,count,player){
   state.wood+=amount;state.gold+=state.stage>=3?2:1
   burst(t.x,t.z,7,true);fly(pos.x+.53,pos.z,'+'+amount+icon('wood'))
   beep(190,.128,'triangle',.27,0,56);beep(752,.15,'sine',.045,.11,1020)
-  if(state.wood>=capacity())toast('背包已满，点击锤子交付木材')
+ if(state.wood>=capacity())toast('背包已满，可建防御或去工地交付')
   sync()
  }
  if(!t.hp){
@@ -334,14 +383,100 @@ function face(model,x,z,dt){
  const a=model.turn.rotation.y,b=Math.atan2(x,z)-a
  model.turn.rotation.y+=Math.atan2(Math.sin(b),Math.cos(b))*Math.min(1,dt*18)
 }
+let prey=null,nextRoute=0,axeClock=0,flashUntil=0,previousHud='',savedAt=0
+function bearPoint(b){return {x:b.x,z:bearZ(b)}}
+function intercept(b){
+ prey=b||incoming(siege).sort((a,b)=>a.distance-b.distance)[0]||null
+ if(!prey){toast('留意'+fronts(siege)+'，下一只熊即将出现');return}
+ aimTree=null;destination=null;nextRoute=0
+ begin()
+}
+function combatEvent(event,b,n){
+ switch(event){
+  case 'hit':
+   fly(b.x,bearZ(b),'<span style="color:#ffdd80">−'+n+'</span>')
+   beep(156,.085,'triangle',.13,0,52)
+   break
+  case 'repel':burst(b.x,bearZ(b),12);break
+  case 'shoot':beep(986,.17,'triangle',.055,0,104);break
+  case 'gate':
+   burst(0,b.side*gateZ,6,true);beep(109,.23,'square',.048,0,40)
+   if(!siege.gate[b.side<0?0:1])toast((b.side<0?'北':'南')+'侧拒马已破，快去修复！')
+   break
+  case 'fire':
+   flashUntil=time+.24;burst(0,0,6);beep(88,.34,'sawtooth',.094,0,25)
+   fly(0,0,'<span style="color:#ff7342">篝火 −'+n+'</span>')
+   break
+  case 'drum':
+   for(let j=0;j<3;j++)beep(151,.42,'triangle',.36,j*.16,31)
+   toast('战鼓震退熊群！眩晕 2 秒')
+   break
+  case 'warn':
+   toast('还有 10 秒！北极熊将从'+fronts(siege)+'袭来')
+   beep(436,.66,'triangle',.2,0,213);break
+  case 'start':
+   toast('北极熊来袭！点熊迎击，敲战鼓击退')
+   beep(170,.89,'sawtooth',.074,0,62);break
+  case 'clear':
+   state.gold+=n;toast('守住第 '+(siege.wave-1)+' 波！ 金币 +'+n);chime()
+   prey=null;if(destination?.kind==='bear')destination=null
+   sync();break
+  case 'lost':
+   prey=null;destination=null;show('lost');beep(160,1,'triangle',.25,0,38);break
+ }
+ if(['lost','start','drum'].includes(event))save()
+}
+function hud(){
+ const n=Math.ceil(siege.wait),left=siege.enemies.filter(b=>b.hp).length
+ const cd=Math.ceil(siege.drum),danger=siege.active||n<=10
+ const text=[n,left,siege.wave,siege.fire,cd,state.wood,siege.active,siege.failed,...siege.gate,...siege.towers].join()
+ $('shade').classList.toggle('strike',time<flashUntil)
+ if(text===previousHud)return
+ previousHud=text
+ $('raid').classList.toggle('danger',danger)
+ $('shade').classList.toggle('danger',danger)
+ const clock=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+ $('alertText').innerHTML=(siege.active?'第 '+siege.wave+' 波':'北极熊')+'<b>'+(siege.active?'剩 '+left+' 只':clock)+'</b><small>篝火 '+siege.fire+' · '+(siege.active?'点击迎击':'建防御')+'</small><i><em style="width:'+siege.fire+'%;'+(siege.fire<=35?'background:#ff5b40':'')+'"></em></i>'
+ $('drum').hidden=!siege.active
+ $('drum').disabled=!!cd
+ $('drum').innerHTML=icon('drum')+(cd?cd+' 秒':'战鼓')
+ $('defend').classList.toggle('ready',costs(siege).some(n=>n!=null&&n<=state.wood))
+}
+function pursue(dt){
+ axeClock=Math.max(0,axeClock-dt)
+ if(!prey)return
+ if(!prey.hp||!siege.active){
+  prey=null
+  if(destination?.kind==='bear')destination=null
+  return
+ }
+ const p=bearPoint(prey)
+ if(dist(pos,p)<=1.88){destination=null;return}
+ if(time>=nextRoute){
+  go(p,'bear');nextRoute=time+.28
+ }
+}
+function melee(dt,moving){
+ const close=b=>b.hp&&dist(pos,bearPoint(b))<2.08
+ const foe=prey&&close(prey)?prey:incoming(siege).filter(close).sort((a,b)=>a.distance-b.distance)[0]
+ if(!foe)return false
+ face(hero,foe.x-pos.x,bearZ(foe)-pos.z,dt)
+ if(!axeClock){
+  axeClock=.71
+  damage(siege,foe,10+state.axe*4,combatEvent)
+ }
+ hero.pose(time,moving,Math.min(1,(.71-axeClock)*2.1),Math.min(state.wood,8))
+ return true
+}
 let swing=0,swingTree=null
 function control(dt){
+ pursue(dt)
  const dx=stick.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const dz=stick.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
  const len=Math.hypot(dx,dz),speed=dt*4.46*(1+state.boot*.2)
  const x=pos.x,z=pos.z
  if(len>.08){
-  destination=null;aimTree=null
+  destination=null;aimTree=null;prey=null
   const s=speed/Math.max(1,len)
   if(!blocked(x+dx*s,z))pos.x+=dx*s
   if(!blocked(pos.x,z+dz*s))pos.z+=dz*s
@@ -361,7 +496,10 @@ function control(dt){
   }
  }
  const at=dist(pos,site())<1.72
- if(at&&state.wood&&time>=delivery){
+ if(siege.active&&melee(dt,moving)){
+  swing=0;swingTree=null;$('playerbar').hidden=true;return
+ }
+ if(at&&state.wood&&time>=delivery&&!prey){
   toss(pos);state.wood--;delivery=time+.093;give(1)
  }
  let tree=null
@@ -412,15 +550,32 @@ function work(w,dt){
 }
 function view(dt){
  const follow=(v,pad)=>Math.sign(v)*Math.max(0,Math.abs(v)-pad)
- const tx=follow(pos.x,Math.max(.2,cam.right-8.5)),tz=.59+follow(pos.z-1.6,1.56)
+ let tx=follow(pos.x,Math.max(.2,cam.right-8.5)),tz=.59+follow(pos.z-1.6,1.56)
  const k=1-Math.exp(-6.7*dt)
+ // Frame both approaches when possible, keeping the player in view.
+ battleZoom+=((siege.active?1:0)-battleZoom)*Math.min(1,dt*3.9)
+ const span=viewH+Math.max(0,16.3-viewH)*battleZoom
+ if(Math.abs(span-cam.top*2)>.002){
+  unit=height/span;cam.left=-width/unit/2;cam.right=-cam.left;cam.top=span/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
+ }
+ if(siege.active){
+  const anchor=siege.wave===1?-2:siege.wave===2?1.55:-.83
+  tx=follow(pos.x,Math.max(.7,cam.right-1.44))
+  tz=anchor+follow(pos.z-anchor,Math.max(3.1,cam.top/sin-3.55))
+ }
  cx+=(tx-cx)*k;cz+=(tz-cz)*k
  cam.position.set(cx,sin*34,cz+cos*34);cam.lookAt(cx,0,cz)
  place($('target'),task()[1],stageDone()?1.96:.21,task()[2]+.24,true)
+ $('target').hidden=stageDone()&&siege.active
+ hud();drawGuards(siege,time,place,prey)
  guideTree=nearest(pos)
- const showGuide=guideTree&&!swingTree&&!destination&&!state.wood&&dist(pos,guideTree)>1.9
+ const showGuide=!siege.active&&guideTree&&!swingTree&&!destination&&!state.wood&&dist(pos,guideTree)>1.9
  $('guide').hidden=!showGuide
- if(showGuide)place($('guide'),guideTree.x,guideTree.s*3.31,guideTree.z)
+ if(showGuide){
+  const [gx,gy]=project(guideTree.x,guideTree.s*3.31,guideTree.z),[hx,hy]=project(pos.x,1,pos.z)
+  $('guide').hidden=Math.abs(gx-hx)<unit*.88&&Math.abs(gy-hy-30)<unit
+  place($('guide'),guideTree.x,guideTree.s*3.31,guideTree.z)
+ }
  if(swingTree)place($('playerbar'),swingTree.x,swingTree.s*3.6,swingTree.z)
  ring.visible=!!destination
  if(destination){
@@ -432,6 +587,12 @@ function view(dt){
 }
 function select(x,y){
  let candidate=null,best=Infinity
+ for(const b of incoming(siege)){
+  const [px,py]=project(b.x,.92,bearZ(b))
+  const d=Math.hypot(x-px,(y-py)*.61)
+  if(d<unit*(b.boss?1.02:.81)&&d<best){candidate=b;best=d}
+ }
+ if(candidate){intercept(candidate);return}
  for(const t of trees){
   if(!t.hp)continue
   const [a,b]=project(t.x,1.58*t.s,t.z),r=unit*t.s
@@ -476,6 +637,10 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=release
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat){show(page?'':'pause');return}
+ if(!page&&e.code==='Space'&&siege.active){
+  e.preventDefault();if(!e.repeat){audioStart();drum(siege,combatEvent)}
+  return
+ }
  if(page||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code))return
  e.preventDefault();begin();keys.add(e.code)
 })
@@ -486,13 +651,19 @@ document.addEventListener('pointerdown',audioStart,{passive:true})
 $('guide').innerHTML='<span class="marker">'+icon('axe')+'</span>'
 sync()
 let last=performance.now()
+function stepGame(dt){
+ if(page||document.hidden)return
+ time+=dt;tick(siege,dt,combatEvent)
+ if(!page)control(dt)
+ for(const w of workers)if(!page)work(w,dt)
+ if(time-savedAt>=(siege.active?1:3)){savedAt=time;save()}
+ effects(dt);view(dt)
+}
 function frame(now){
  const dt=Math.min(.075,Math.max(0,(now-last)/1000));last=now
- if(!page&&!document.hidden){
-  time+=dt;control(dt)
-  for(const w of workers)if(!page)work(w,dt)
-  effects(dt);view(dt)
- }
+ stepGame(dt)
  requestAnimationFrame(frame)
 }
+addEventListener('pagehide',save)
+if(siege.failed){effects(0);view(0);show('lost')}
 frame(last)
