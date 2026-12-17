@@ -1,93 +1,353 @@
 const fs=require('node:fs'),esbuild=require('esbuild')
+// Use synchronous memory storage. storage.test.cjs exercises asynchronous Web Locks.
+Object.defineProperty(globalThis,'navigator',{value:{},configurable:true})
 const setup=`
-const nodes=new Map()
-function stub(){
- return {style:{},firstChild:{style:{}},classList:{toggle(){}},append(){},remove(){},getContext(){return {fillRect(){},createRadialGradient(){return {addColorStop(){}}}}}}
+const nodes=new Map(),listeners=new Map()
+function addEventListener(name,handle){
+ if(!listeners.has(name))listeners.set(name,[])
+ listeners.get(name).push(handle)
 }
-const document={createElement:stub,getElementById(id){if(!nodes.has(id))nodes.set(id,stub());return nodes.get(id)},addEventListener(){}}
+function dispatch(name,fields={}){
+ for(const handle of listeners.get(name)||[])handle({preventDefault(){},...fields})
+}
+function stub(){
+ return {style:{},firstChild:{style:{}},classList:{toggle(){}},append(){},remove(){},
+  setPointerCapture(){},getBoundingClientRect(){return {left:20,top:640,width:120,height:120}},
+  getContext(){return {fillRect(){},createRadialGradient(){return {addColorStop(){}}}}}}
+}
+const document={hidden:false,createElement:stub,getElementById(id){if(!nodes.has(id))nodes.set(id,stub());return nodes.get(id)},addEventListener}
 globalThis.document=document
-const innerWidth=1440,innerHeight=800,devicePixelRatio=1,addEventListener=()=>{},requestAnimationFrame=()=>{},setTimeout=()=>{}
+const innerWidth=1440,innerHeight=800,devicePixelRatio=1,requestAnimationFrame=()=>{},setTimeout=()=>{}
 `
 const test=`
 import {newSiege} from './siege'
-function advance(seconds){for(let f=0;f<seconds*fps&&!page;f++)stepGame(1/fps)}
-function verify(v,why){if(!v)throw new Error(why+JSON.stringify({state,pos,page}))}
-function campaign(){
-mission();advance(5)
-verify(state.wood===6,'First tree')
-mission();advance(4)
-verify(state.stage===1&&state.gold===16,'First delivery')
-advance(32)
-verify(state.paid===9,'Worker stock limit')
-show('defense')
-const pausedAt=siege.wait
-stepGame(20)
-verify(siege.wait===pausedAt,'menu pause')
-show('')
-advance(18)
-verify(!siege.active&&siege.wait<1.1,'grace period')
-advance(2)
-verify(siege.active&&incoming(siege).length===1,'first attack')
-advance(26)
-verify(siege.failed&&siege.fire===0&&page==='lost','unprotected loss')
-show('')
-verify(page==='lost','cannot bypass loss')
-retry(siege);show('')
-verify(state.stage===1&&state.paid===9&&siege.wait===45,'preserve village')
-verify(!fortify(siege,0,state),'no free tower')
+let nowMs=0
+frame(nowMs)
+function advance(seconds,stop=()=>!!page){
+ // Start from the current timestamp even if the previous input reset the clock.
+ frame(nowMs)
+ const from=nowMs
+ for(let f=1;f<=Math.ceil(seconds*fps)&&!stop();f++){
+  nowMs=from+1000*Math.min(seconds,f/fps)
+  frame(nowMs)
+ }
+}
+function verify(v,why){if(!v)throw new Error(scenario+' / '+why+' '+JSON.stringify({state,pos,page,time}))}
+function cmd(id){$('content').onclick({target:{closest:()=>({dataset:{cmd:id}})}})}
+function key(code,down=true){dispatch(down?'keydown':'keyup',{code})}
+function visibility(hidden){document.hidden=hidden;dispatch('visibilitychange')}
+function tap(clientX,clientY){
+ const event={clientX,clientY,button:0,pointerId:1,pointerType:'touch'}
+ canvas.onpointerdown(event);canvas.onpointerup(event)
+}
 function gather(n){
  for(let i=0;i<4&&state.wood<n;i++){go(nearest(pos),'tree');advance(6)}
  return state.wood
 }
-let pack=gather(6)
-verify(fortify(siege,0,state)&&state.wood===pack-6,'pay 6 wood')
-pack=gather(4)
-verify(fortify(siege,2,state)&&state.wood===pack-4,'pay 4 wood')
-startWave(siege);advance(9)
-verify(siege.gate[0]<65&&siege.fire===100,'north gate intercept')
-verify(drum(siege,combatEvent)&&!drum(siege,combatEvent),'drum cooldown')
-advance(16)
-verify(siege.wave===2&&siege.kills===2&&siege.fire===100,'tower holds')
-gather(3)
-verify(fortify(siege,3,state)&&siege.gate[0]===65,'repair')
-startWave(siege);advance(1)
-intercept();advance(5)
-verify(siege.enemies[0].hp===0,'player melee')
-advance(20)
-verify(siege.wave===3&&!siege.active,'south wave')
-console.log('Combat, pause, retry, structures, player and rewards OK')
-const pair=newSiege();pair.wave=3;pair.towers=[2,2];pair.wall=2;pair.gate.fill(130)
-startWave(pair)
-verify(pair.enemies.some(b=>b.side>0)&&pair.enemies.some(b=>b.side<0)&&pair.enemies[3].boss,'dual front and boss')
-for(let i=0;i<157;i++)tick(pair,1/30,()=>{})
-const restored=JSON.parse(JSON.stringify(pair))
-for(let i=0;i<900;i++){
- tick(pair,1/30,()=>{});tick(restored,1/30,()=>{})
+function firstTree(){
+ mission();advance(5)
+ verify(state.wood===6&&state.gold===6&&page==='choice','first tree opens a choice with six wood')
 }
-verify(pair.wave===4&&JSON.stringify(pair)===JSON.stringify(restored),'save and restore')
-siege.towers=[3,3];siege.wall=3;siege.gate.fill(195)
-state.axe=2
-for(let i=0;i<28&&!page;i++){
- console.log(time.toFixed(1),task()[0],state.paid,state.wood)
- mission();advance(8)
+function campaign(){
+ advance(12)
+ verify(!state.started&&siege.wait===60&&dayPhase(siege).id==='dawn','no countdown before input')
+ firstTree()
+ const atChoice=siege.wait
+ advance(3,()=>false)
+ verify(siege.wait===atChoice,'choice pauses clock')
+ cmd('go');advance(4)
+ verify(state.stage===1&&state.gold===16&&state.wood===0,'first delivery')
+ advance(32)
+ verify(state.paid===9&&state.gold===16,'worker stock limit and no gold from worker')
+ verify(dayPhase(siege).id==='day','daylight during preparation')
+ show('defense')
+ const pausedAt=siege.wait
+ advance(20,()=>false)
+ verify(siege.wait===pausedAt,'menu pause')
+ show('')
+ visibility(true);advance(20,()=>false);visibility(false)
+ verify(siege.wait===pausedAt,'hidden tab pause')
+ advance(siege.wait-1)
+ verify(!siege.active&&Math.abs(siege.wait-1)<.02&&dayPhase(siege).id==='dusk','grace period')
+ advance(2)
+ verify(siege.active&&incoming(siege).length===1&&dayPhase(siege).id==='night','first attack')
+ advance(26)
+ verify(siege.failed&&siege.fire===0&&page==='lost'&&siege.stats.fireLoss===100,'unprotected loss')
+ show('')
+ verify(page==='lost','cannot bypass loss')
+ checkpoint.gold=state.gold
 }
-verify(stageDone()&&page==='win','Final beacon')
-show('')
-for(let i=0;i<12&&!state.feasts;i++){mission();advance(7)}
-verify(state.feasts===1,'Feast')
-verify(mapX===23.6&&mapZ===21.5&&gateZ===7.5,'doubled map and camp')
-function reachable(goal){
- const p={x:0,z:2}
- walk(p,route(p,goal,.46),100)
- return dist(p,goal)<.5
+function retryCampaign(){
+ verify(page==='lost'&&siege.failed&&state.gold===checkpoint.gold,'reload preserves defeat without reward')
+ cmd('retry')
+ verify(!page&&state.stage===1&&state.paid===9&&siege.wait===45&&siege.fire===100,'preserve village')
+ verify(!buyDefense(state,0),'no free tower')
+ let pack=gather(6)
+ verify(buyDefense(state,0)&&state.wood===pack-6,'pay 6 wood')
+ pack=gather(4)
+ verify(buyDefense(state,2)&&state.wood===pack-4,'pay 4 wood')
+ // The player may continue logging between tower shots, at one coin per wood.
+ const before=state.gold-state.wood
+ startWave(siege);advance(9)
+ verify(siege.gate[0]<65&&siege.fire===100,'north gate intercept')
+ verify(drum(siege,combatEvent)&&!drum(siege,combatEvent),'drum cooldown')
+ advance(16)
+ verify(siege.wave===2&&siege.kills===2&&siege.fire===100,'tower holds')
+ verify(page==='result'&&state.result===10&&state.gold-state.wood===before+10,'victory credits exactly once')
+ verify(siege.stats.drums===1&&siege.stats.kills===2&&siege.stats.gateLoss===65-siege.gate[0],'report metrics')
+ checkpoint.gold=state.gold
 }
-for(const sign of [-1,1]){
- verify(blocked(sign*(mapX+.01),0)&&blocked(0,sign*(mapZ+.01)),'bounded map')
- verify(reachable({x:0,z:sign*mapZ})&&[0,2,4].some(z=>reachable({x:sign*mapX,z})),'walk to snowfield edge')
+function report(){
+ verify(page==='result'&&state.result===10&&state.gold===checkpoint.gold,'reload report without repeat payout')
+ show('')
+ verify(!state.result&&!page,'dismiss result')
 }
-const entrances=houses.filter(h=>h.door)
-verify(entrances.length===4&&entrances.every(h=>reachable(h.door)),'reachable cabin and tent doors')
-console.log('OK',state)
+function finishCampaign(){
+ verify(!page&&!state.result&&state.gold===checkpoint.gold,'acknowledged result remains closed after reload')
+ gather(3)
+ verify(buyDefense(state,3)&&siege.gate[0]===65,'repair')
+ startWave(siege);advance(1)
+ intercept();advance(5)
+ verify(siege.enemies[0].hp===0,'player melee')
+ advance(20)
+ verify(siege.wave===3&&!siege.active&&page==='result','south wave')
+ show('')
+ console.log('Combat, pause, retry, structures, player and rewards OK')
+ const pair=newSiege();pair.wave=3;pair.towers=[2,2];pair.wall=2;pair.gate.fill(130)
+ startWave(pair)
+ verify(pair.enemies.some(b=>b.side>0)&&pair.enemies.some(b=>b.side<0)&&pair.enemies[3].boss,'dual front and boss')
+ for(let i=0;i<157;i++)tick(pair,1/30,()=>{})
+ const restored=JSON.parse(JSON.stringify(pair))
+ for(let i=0;i<900;i++){
+  tick(pair,1/30,()=>{});tick(restored,1/30,()=>{})
+ }
+ verify(pair.wave===4&&JSON.stringify(pair)===JSON.stringify(restored),'save and restore')
+ siege.towers=[3,3];siege.wall=3;siege.gate.fill(195)
+ state.axe=2
+ for(let i=0;i<32&&!page;i++){
+  mission();advance(8)
+  if(page==='result')show('')
+ }
+ verify(stageDone()&&page==='win','Final beacon')
+ show('')
+ for(let i=0;i<12&&!state.feasts;i++){
+  mission();advance(7)
+  if(page==='result')show('')
+ }
+ verify(state.feasts===1,'Feast')
+ verify(mapX===23.6&&mapZ===21.5&&gateZ===7.5,'doubled map and camp')
+ function reachable(goal){
+  const p={x:0,z:2}
+  walk(p,route(p,goal,.46),100)
+  return dist(p,goal)<.5
+ }
+ for(const sign of [-1,1]){
+  verify(blocked(sign*(mapX+.01),0)&&blocked(0,sign*(mapZ+.01)),'bounded map')
+  verify(reachable({x:0,z:sign*mapZ})&&[0,2,4].some(z=>reachable({x:sign*mapX,z})),'walk to snowfield edge')
+ }
+ const entrances=houses.filter(h=>h.door)
+ verify(entrances.length===4&&entrances.every(h=>reachable(h.door)),'reachable cabin and tent doors')
+ console.log('Beacon, feast, map boundaries and four entrances OK')
+}
+function buildTower(){
+ $('mission').onclick();advance(5)
+ verify(page==='choice','guided mission opens choice')
+ cmd('fort0')
+ verify(!page&&state.firstChoice&&state.wood===0&&siege.towers[0]===1,'choose west tower')
+ $('mission').onclick();advance(6)
+ verify(state.wood>=4&&!page,'tower prompts gathering for the wall')
+ $('mission').onclick()
+ verify(page==='defense','guided defense action')
+ cmd('fort2')
+ verify(!page&&siege.wall===1,'wall from defense menu')
+}
+function pathfinding(){
+ const ms=[],visited=[]
+ for(let i=0;i<120;i++){
+  const p={x:.1,z:2.92},goal={x:0,z:0},metrics={}
+  const t=performance.now(),path=route(p,goal,.28,metrics)
+  ms.push(performance.now()-t)
+  visited.push(metrics.visited)
+  walk(p,path,100)
+  verify(dist(p,goal)>=1.08&&dist(p,goal)<=1.48&&metrics.visited<100,'campfire stops on the walkable rim')
+ }
+ ms.sort((a,b)=>a-b)
+ console.log('Campfire path: visited',Math.max(...visited),'cells, p95',ms[113].toFixed(3),'ms over 120 runs')
+ const p={x:-22,z:20},goal={x:22,z:-20},metrics={}
+ walk(p,route(p,goal,1.5,metrics),100)
+ verify(dist(p,goal)<=1.5,'long route can cross the snowfield')
+}
+function economy(){
+ const durations=[]
+ for(let level=0;level<4;level++){
+  state.axe=level;state.wood=state.gold=0;state.firstChoice=true
+  pos.set(.1,0,2.92)
+  const tree=trees[0]
+  tree.hp=6;tree.respawn=tree.fall=0;swing=0;swingTree=null
+  const start=time
+  go(tree,'tree')
+  advance(5,()=>state.wood>=6)
+  durations.push((time-start).toFixed(2))
+  verify(state.wood===6&&state.gold===6&&tree.hp===0,'full tree yields 6 gold at every axe level')
+ }
+ verify(Number(durations[3])<Number(durations[2]),'final upgrade shortens logging time')
+ console.log('First-tree times, Lv.1-4:',durations.join(' / '),'s')
+}
+function warning(){
+ begin()
+ siege.wait=10.1;advance(.2)
+ verify(dayPhase(siege).id==='dusk'&&$('mission').innerHTML.includes('北侧 2 只'),'direction at dusk')
+ $('mission').onclick()
+ verify(destination?.v.z<-gateZ,'rally beyond north gate')
+ advance(10.5)
+ verify(siege.active&&page===''&&dayPhase(siege).id==='night','rally does not skip the countdown')
+}
+function brokenSave(){
+ verify(page==='storage'&&storageIssue==='corrupt'&&hasBackup,'broken save offers backup')
+ show('');save()
+ verify(page==='storage'&&localStorage.getItem(storage)==='{','closing warning never overwrites broken save')
+ cmd('eraseCorrupt')
+ verify(page==='eraseCorrupt','reset requires explicit confirmation')
+ cmd('pause');cmd('recover')
+ verify(resetting&&location.reloaded&&JSON.parse(localStorage.getItem(storage)).gold===88,'recovery reloads a valid backup')
+}
+function staleSave(){
+ begin();advance(1)
+ const other=JSON.stringify({gold:42,weapon:1,_rev:'other'})
+ localStorage.setItem(storage,other)
+ dispatch('storage',{key:storage})
+ verify(page==='storage'&&storageIssue==='conflict','runtime conflict forces reload prompt')
+ show('');dispatch('pagehide')
+ verify(page==='storage'&&localStorage.getItem(storage)===other,'stale close preserves newer save')
+}
+function makeSword(){
+ firstTree();cmd('weapon')
+ verify(!page&&state.firstChoice&&state.wood===0&&state.weapon===1,'choose sword')
+ $('mission').onclick()
+ verify(page==='defense','sword prompts preparation')
+ cmd('intercept')
+ verify(!page&&siege.active&&prey===siege.enemies[0],'early attack starts pursuit')
+}
+function skipChoice(){
+ firstTree();cmd('back')
+ verify(state.wood===6&&state.firstChoice&&!page,'keep first wood')
+}
+function fullPack(){
+ verify(!page&&state.firstChoice&&state.wood===6,'reload preserves choice dismissal')
+ gather(10)
+ verify(state.wood===10&&state.gold===10&&!page,'only collected wood yields coins')
+ const tree=trees[1]
+ tap(...project(tree.x,1.58*tree.s,tree.z))
+ verify(page==='full'&&state.wood===10&&!destination,'full pack tree tap preserves wood')
+ $('close').onclick()
+ const plot=site()
+ pos.set(plot.x-3,0,plot.z)
+ go({x:plot.x+3,z:plot.z})
+ advance(1.4)
+ verify(pos.x>plot.x+2&&state.wood===10&&state.paid===0,'automatic path through site keeps wood')
+ key('KeyA');advance(1.1);key('KeyA',false)
+ verify(pos.x<plot.x-2&&state.wood===10&&state.paid===0,'manual walk through site keeps wood')
+ key('KeyD');advance(.55);key('KeyD',false)
+ advance(.45)
+ verify(dist(pos,plot)<1.72&&state.wood===10,'brief stop at site keeps wood')
+ advance(.15)
+ verify(state.wood===9&&state.paid===1,'holding position at the site delivers wood')
+}
+function controls(){
+ state.hp=10
+ key('KeyA');advance(.1);$('shelter').onclick()
+ dispatch('keydown',{code:'KeyA',repeat:true});advance(.1);key('KeyA',false);advance(2)
+ verify(inside&&state.hp>10,'return button supersedes held movement and key repeat')
+ key('KeyH')
+ pos.set(0,0,3)
+ key('KeyH');advance(.1)
+ verify(destination?.kind==='shelter','keyboard orders return')
+ const from=pos.x,touch={clientX:120,clientY:700,button:0,pointerId:1,pointerType:'touch'}
+ canvas.onpointerdown(touch);advance(.3);canvas.onpointerup(touch)
+ verify(!destination&&!pointer&&!inside&&pos.x>from+1,'touch stick cancels shelter route')
+ startWave(siege)
+ const b=siege.enemies[0]
+ b.distance=5.8
+ $('shelter').onclick();advance(.1)
+ tap(...project(b.x,.92,bearZ(b)))
+ verify(!destination&&prey===b,'bear tap replaces shelter order')
+ advance(.1)
+ verify(destination?.kind==='bear'&&!inside,'pursuit after touch')
+ key('Space')
+ verify(siege.stats.drums===1&&b.stun===2,'keyboard drum')
+}
+function premium(){
+ begin()
+ state.wood=10
+ verify(buyDefense(state,0)&&buyDefense(state,2)&&state.wood===0,'initial defense costs')
+ state.wood=10
+ verify(!buyDefense(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier two locked before tent')
+ give(6);give(12)
+ verify(state.stage===2&&buyDefense(state,0)&&state.wood===2,'tent unlocks second tower tier')
+ state.wood=10
+ verify(buyDefense(state,2)&&state.wood===3,'tent unlocks second wall tier')
+ state.wood=10
+ verify(!buyDefense(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier three locked before lookout')
+ siege.fire=40;siege.gate=[15,130]
+ verify(!buyDefense(state,4)&&state.gold>=20,'no gold repair without workshop')
+ give(20)
+ state.gold=19
+ verify(!buyDefense(state,4)&&state.gold===19,'no discount on emergency repair')
+ state.gold=40
+ $('defend').onclick()
+ verify($('content').innerHTML.includes('北门 15/130')&&$('content').innerHTML.includes('南门 130/130'),'show durability on each front')
+ cmd('fort4')
+ verify(!page&&state.gold===20&&state.wood===10&&siege.fire===80&&siege.gate[0]===80,'pay 20 coins for repairs')
+ verify(!buyDefense(state,4)&&state.gold===20,'one paid repair per wave')
+ siege.wave++
+ verify(buyDefense(state,4)&&state.gold===0&&siege.fire===100&&siege.gate[0]===130,'repair allowance resets')
+ give(30)
+ verify(state.stage===4&&buyDefense(state,0)&&state.wood===0,'lookout unlocks third tower tier')
+ state.wood=10
+ verify(buyDefense(state,2)&&state.wood===0,'lookout unlocks third wall tier')
+ state.paid=workerLimit()
+ state.wood=9;state.gold=72
+ $('shop').onclick();cmd('axe');cmd('axe');cmd('axe');cmd('back')
+ verify(state.axe===3&&state.gold===0,'buy all logging upgrades')
+ const t=trees[0]
+ pos.set(t.x-1,0,t.z);advance(.2)
+ verify(state.wood===10&&state.gold===2&&t.hp===5,'top axe speed and payout capped by actual free space')
+}
+function workerSave(){
+ firstTree();cmd('go')
+ advance(18,()=>page||workers[0]?.wood===3)
+ verify(workers[0]?.wood===3&&trees.some(t=>!t.hp&&t.respawn>time),'worker carrying wood before tree regrows')
+ checkpoint.world=captureWorld()
+ checkpoint.forest=trees.map(t=>[t.x,t.z])
+ visibility(true)
+}
+function workerResume(){
+ verify(JSON.stringify(trees.map(t=>[t.x,t.z]))===JSON.stringify(checkpoint.forest),'tree IDs and coordinates stable')
+ verify(JSON.stringify(captureWorld())===JSON.stringify(checkpoint.world),'resume positions, worker cargo and tree timers')
+ const stump=trees.find(t=>!t.hp)
+ verify(!stump.g.visible&&stump.respawn>0,'restored stump hidden')
+ advance(8)
+ verify(state.paid>=3,'worker delivers restored cargo')
+}
+function combatSave(){
+ begin();startWave(siege)
+ const b=siege.enemies[0]
+ b.distance=5;pos.set(b.x+1.6,0,bearZ(b));intercept(b)
+ advance(.85)
+ verify(state.hp===89&&siege.stats.wounds===11&&attackClock>0&&b.hit>0,'in combat after taking damage')
+ checkpoint.world=captureWorld()
+ checkpoint.combat=JSON.stringify(siege)
+ dispatch('pagehide')
+}
+function combatResume(){
+ const b=siege.enemies[0]
+ verify(prey===b&&JSON.stringify(captureWorld())===JSON.stringify(checkpoint.world),'resume position, pursuit and cooldown')
+ verify(state.hp===89&&JSON.stringify(siege)===checkpoint.combat,'resume enemy timers, health and combat stats')
+ const hp=b.hp
+ advance(.15)
+ verify(b.hp===hp&&state.hp===89,'no extra attack immediately after reload')
+ advance(.65)
+ verify(b.hp===hp-10,'resume attacking when cooldown ends')
 }
 function features(){
  verify(state.hp===100&&state.weapon===0&&state.resting===null,'healthy start with axe')
@@ -95,7 +355,7 @@ function features(){
  select(...project(home.x,1,home.z));advance(2)
  verify(state.resting===0&&!hero.root.visible&&state.hp>20,'click cottage and walk inside')
  const beforePause=state.hp
- show('pause');stepGame(3);show('')
+ show('pause');advance(3,()=>false);show('')
  verify(state.hp===beforePause,'paused healing')
  advance(1)
  verify(Math.abs(state.hp-beforePause-20)<=1,'20 hp per second')
@@ -103,9 +363,9 @@ function features(){
  const outside=state.hp
  advance(1)
  verify(hero.root.visible&&state.resting===null&&state.hp===outside,'no healing outdoors')
- keys.add('KeyW');advance(.2);keys.clear()
+ key('KeyW');advance(.2);key('KeyW',false)
  verify(state.resting===0,'walk through front door')
- keys.add('KeyS');advance(.2);keys.clear()
+ key('KeyS');advance(.2);key('KeyS',false)
  verify(state.resting===null,'walk back outside')
  $('shelter').onclick();advance(6)
  verify(state.resting===0&&state.hp===100,'return button and healing cap')
@@ -127,10 +387,18 @@ function features(){
  function buy(){
   $('weapon').onclick()
   verify(page==='shop','weapon menu')
-  $('content').onclick({target:{closest:()=>({dataset:{cmd:'weapon'}})}})
+  cmd('weapon')
   show('')
  }
  for(const [level,price,power] of [[1,6,16],[2,8,23],[3,10,32]]){
+  if(level>1){
+   state.wood=10;buy()
+   verify(state.weapon===level-1&&state.wood===10,'reject locked weapon despite funds')
+   if(level===2){
+    while(state.stage<3)give(task()[3]-state.paid)
+    state.paid=workerLimit()
+   }else siege.wave=4
+  }
   state.wood=price-1;buy()
   verify(state.weapon===level-1&&state.wood===price-1,'reject underpayment')
   state.wood=10;buy()
@@ -142,8 +410,9 @@ function features(){
   verify(enemy.hp===enemy.max-power,'equipped weapon damage')
  }
  Object.assign(siege,newSiege())
+ const gold=state.gold
  pos.set(0,0,3);go(nearest(pos),'tree');advance(5)
- verify(state.weapon===3&&state.wood===6,'logging still works after weapon upgrades')
+ verify(state.weapon===3&&state.wood===6&&state.gold===gold+12,'logging yields double gold after workshop')
  state.wood=10;buy()
  verify(state.weapon===3&&state.wood===10,'no purchase beyond max level')
  Object.assign(siege,newSiege(),{wave:3});startWave(siege)
@@ -178,20 +447,42 @@ function legacy(){
  advance(2)
  verify(dist(v,plot)>2,'worker resumes gathering')
 }
-;({campaign,features,resume,legacy})[scenario]()
+const location={reload(){this.reloaded=true}}
+;({campaign,retryCampaign,report,finishCampaign,buildTower,makeSword,skipChoice,fullPack,controls,
+   premium,workerSave,workerResume,combatSave,combatResume,features,resume,legacy,
+   warning,economy,pathfinding,brokenSave,staleSave})[scenario]()
+if(!['brokenSave','staleSave'].includes(scenario))verify(!storageIssue&&$('saveAlert').hidden!==false,'no save errors')
 `
 const source=fs.readFileSync('game.js','utf8').replace(/new T.WebGLRenderer\(.*?\)\}/,'{shadowMap:{},setSize(){},setPixelRatio(){},render(){}}}')
 const result=esbuild.buildSync({stdin:{contents:setup+source+test,resolveDir:__dirname},platform:'node',bundle:true,write:false})
-const simulate=new Function('require','localStorage','scenario','fps',result.outputFiles[0].text)
+const simulate=new Function('require','localStorage','scenario','fps','checkpoint',result.outputFiles[0].text)
 const fps=Number(process.argv[2]||30)
-function run(scenario){simulate(require,storage,scenario,fps)}
-const saves=new Map(),storage={getItem:key=>saves.get(key),setItem:(key,value)=>saves.set(key,value)}
-run('campaign')
-saves.clear()
-run('features')
-run('resume')
+const saves=new Map(),storage={getItem:key=>saves.get(key)??null,setItem:(key,value)=>saves.set(key,value),removeItem:key=>saves.delete(key)}
+function run(...scenarios){
+ const checkpoint={}
+ for(const scenario of scenarios)simulate(require,storage,scenario,fps,checkpoint)
+ saves.clear()
+}
+run('campaign','retryCampaign','report','finishCampaign')
+run('buildTower')
+run('makeSword')
+run('skipChoice','fullPack')
+run('controls')
+run('premium')
+console.log('First choices, input priority, delivery, purchases and unlocks OK')
+run('workerSave','workerResume')
+run('combatSave','combatResume')
+console.log('Forest, workers, pursuit and combat cooldowns restored OK')
+run('features','resume')
 saves.set('cedar-camp-v1',JSON.stringify({stage:1,siege:{wall:1,gate:[65,65],enemies:[
  {side:-1,distance:4.71,speed:1.16},{side:-1,distance:10.3,speed:1.16}
 ]}}))
 run('legacy')
+run('economy')
+run('warning')
+run('pathfinding')
+run('staleSave')
+saves.set('cedar-camp-v1','{')
+saves.set('cedar-camp-v1:backup',JSON.stringify({gold:88}))
+run('brokenSave')
 console.log('Map, weapons, health, recovery and save migration OK at',fps,'fps')

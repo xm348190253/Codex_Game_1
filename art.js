@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mapX,mapZ,gateZ,home,plots,bridgeZ} from './world'
+import {lamplight} from './daylight'
 const pi=Math.PI
 let seed=9413
 export function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
@@ -196,8 +197,8 @@ function gateLamp(scene,trim,x,z){
  box(post,0xffb321,0,1.32,0,.31,.44,.31)
  for(const a of [-1,1])for(const b of [-1,1])box(post,dark,a*.16,1.32,b*.16,.045,.44,.045)
  cyl(post,snow,0,1.69,0,.38,.19,.26,4).rotation.y=pi/4
- soft(scene,x,z,.91,.86,0xffad34,.45,.06)
- glow(scene,x,1.32,z+.21,1.09,0xff9827,.68)
+ lamplight(soft(scene,x,z,.91,.86,0xffad34,.45,.06),.97)
+ lamplight(glow(scene,x,1.32,z+.21,1.09,0xff9827,.68),.56)
 }
 function supplies(trim,x,z,angle,sled){
  const g=group(trim,x,0,z)
@@ -285,10 +286,10 @@ export function cabin(p,type=0){
  }
  bake(g);soft(p,0,.25,2.94,2.25)
  for(const a of [-1,1]){
-  soft(p,a,1.54,.84,.7,0xffad34,.48,.06)
-  glow(p,a*.955,1.09,1.49,1.48,0xff9827,.61)
+  lamplight(soft(p,a,1.54,.84,.7,0xffad34,.48,.06),1.12)
+  lamplight(glow(p,a*.955,1.09,1.49,1.48,0xff9827,.61),.38)
  }
- glow(p,0,2.14,1.42,1.06,0xffab44,.58)
+ lamplight(glow(p,0,2.14,1.42,1.06,0xffab44,.58),.34)
 }
 export function firepit(p){
  const g=group(p)
@@ -301,7 +302,7 @@ export function firepit(p){
   const layer=group(g,0,.24+j*.15,0);layer.rotation.y=j*1.5+.3
   for(const a of [-1,1])log(layer,0,0,a*.33,1.44,.144)
  }
- bake(g);soft(p,0,0,2.7,2.7,0xff9f39,.84,.05)
+ bake(g);lamplight(soft(p,0,0,2.7,2.7,0xff9f39,.84,.05),.53)
  const flames=[]
  const halo=glow(p,0,1.18,.46,3.15,0xff750c,.5)
  glow(p,0,1.02,.64,1.52,0xffb31b,.66)

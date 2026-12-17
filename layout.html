@@ -7,6 +7,7 @@
 <style>/*STYLE*/</style>
 </head>
 <body>
+<main id="game">
 <canvas id="scene" aria-label="雪松营地，用方向键、WASD 或点击雪地移动"></canvas>
 <div id="shade"></div>
 <div id="world">
@@ -22,7 +23,7 @@
 <button id="mission"></button>
 <button class="panel" id="raid"><span id="bearIcon"></span><span id="alertText"></span></button>
 <button id="drum" hidden></button>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <div id="pad"><i></i></div>
 <div id="hint"><kbd>WASD</kbd> 或方向键移动<span></span>点击目标自动前往</div>
 <div class="panel" id="vitals">
@@ -31,7 +32,9 @@
   <button id="shelter" title="回屋恢复生命或出屋 (H)"></button>
 </div>
 <nav><button id="defend"></button><button id="plans"></button><button id="shop"></button></nav>
-<div id="overlay" hidden><section class="panel" role="dialog" aria-modal="true"><button id="close" aria-label="关闭">×</button><div id="content"></div></section></div>
+</main>
+<div id="saveAlert" role="alert" hidden>进度未能保存，请检查浏览器存储权限和剩余空间</div>
+<div id="overlay" hidden><section class="panel" role="dialog" aria-modal="true" aria-label="营地菜单"><button id="close" aria-label="关闭">×</button><div id="content"></div></section></div>
 <noscript>请启用 JavaScript 后再进入雪松营地。</noscript>
 <!-- THREE_LICENSE -->
 <script>/*GAME*/</script>

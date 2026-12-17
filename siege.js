@@ -2,13 +2,19 @@ import {gateZ,spawnZ} from './world'
 export {gateZ}
 
 // All combat timers use simulated play time. The snapshot contains no scene objects.
+function waveStats(){
+ return {kills:0,wounds:0,fireLoss:0,gateLoss:0,drums:0,elapsed:0}
+}
 export function newSiege(){
  return {version:2,wave:1,wait:60,fire:100,towers:[0,0],cool:[0,0],wall:0,gate:[0,0],
-  active:false,failed:false,drum:0,enemies:[],shots:[],kills:0}
+  active:false,failed:false,drum:0,enemies:[],shots:[],kills:0,stats:waveStats()}
 }
 function attackLimit(b,wall,gate=gateZ){return (wall?gate+.96:1.84)+(b.boss?.22:0)}
 export function restoreSiege(saved){
  const s={...newSiege(),...saved}
+ s.stats={...waveStats(),...saved?.stats}
+ // Pre-0.15 saves contain the fallen bears but no history of damage or repairs.
+ if(!saved?.stats&&s.active)s.stats.kills=s.enemies.filter(b=>b.hp===0).length
  if(saved&&!saved.version){
   // Keep bears already hitting the old gate or fire at their target on the larger map.
   s.enemies=s.enemies.map(b=>{
@@ -42,21 +48,22 @@ export function canReach(b,player,range,s){
 }
 export const ready=s=>s.fire<100||s.gate.some(n=>n<wallMax(s))
 export const costs=s=>[...[0,1].map(i=>[6,8,10,null][s.towers[i]]),[4,7,10,null][s.wall],ready(s)?3:null]
+export function repair(s){
+ s.fire=Math.min(100,s.fire+40)
+ s.gate=s.gate.map(v=>Math.min(wallMax(s),v+65))
+}
 export function fortify(s,i,wallet){
  const price=costs(s)[i]
  if(price==null||wallet.wood<price||s.failed)return false
  wallet.wood-=price
  if(i<2)s.towers[i]++
  else if(i===2){s.wall++;s.gate.fill(wallMax(s))}
- else{
-  s.fire=Math.min(100,s.fire+40)
-  s.gate=s.gate.map(v=>Math.min(wallMax(s),v+65))
- }
+ else repair(s)
  return true
 }
 export function startWave(s){
  if(s.active||s.failed)return
- s.active=true;s.wait=0
+ s.active=true;s.wait=0;s.stats=waveStats()
  const level=Math.min(10,s.wave)
  s.enemies=Array.from({length:count(s)},(_,id)=>{
   const side=s.wave===1?-1:s.wave===2?1:id%2?1:-1
@@ -76,11 +83,11 @@ export function damage(s,b,n,emit){
  if(b.hp<=0||b.delay>0)return
  b.hp=Math.max(0,b.hp-n);b.flash=.16
  emit('hit',b,n)
- if(!b.hp){s.kills++;emit('repel',b)}
+ if(!b.hp){s.kills++;s.stats.kills++;emit('repel',b)}
 }
 export function drum(s,emit){
  if(!s.active||s.drum>0||!incoming(s).length)return false
- s.drum=12
+ s.drum=12;s.stats.drums++
  for(const b of incoming(s)){
   damage(s,b,15,emit)
   b.stun=2;b.distance=Math.min(spawnZ,b.distance+3.1);b.windup=0;b.target='';b.hit=0
@@ -104,6 +111,7 @@ export function tick(s,dt,emit,player=null){
   if(!s.wait){startWave(s);emit('start')}
   return
  }
+ s.stats.elapsed+=dt
  s.drum=Math.max(0,s.drum-dt)
  for(const b of s.enemies){
   if(!b.hp)continue
@@ -132,9 +140,10 @@ export function tick(s,dt,emit,player=null){
    b.windup=0;b.hit=.32
    if(target==='player')emit('wound',b,b.power+(b.boss?8:4))
    else{
-    if(wall)s.gate[i]=Math.max(0,s.gate[i]-b.power)
-    else s.fire=Math.max(0,s.fire-b.power)
-    emit(target,b,b.power)
+    const loss=Math.min(b.power,wall?s.gate[i]:s.fire)
+    if(wall){s.gate[i]-=loss;s.stats.gateLoss+=loss}
+    else{s.fire-=loss;s.stats.fireLoss+=loss}
+    emit(target,b,loss)
     if(!s.fire){finish(s,true,emit);return}
    }
   }

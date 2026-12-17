@@ -35,6 +35,9 @@ function bear(scene){
  body.traverse(m=>{if(m.isMesh)m.material=material})
  const ring=new T.Mesh(new T.RingGeometry(.96,1.026,32),new T.MeshBasicMaterial({color:0xe03922,transparent:true,opacity:.78}))
  ring.rotation.x=-Math.PI/2;ring.position.y=.105;root.add(ring)
+ // Fill the inside of the targeting ring as the bear raises its paw.
+ const charge=new T.Mesh(new T.RingGeometry(.82,.95,48,1,Math.PI/2),new T.MeshBasicMaterial({color:0xffd458}))
+ ring.add(charge)
  let lastPose=-Infinity
  return {root,pose(b,t,marked){
   root.visible=true;root.position.set(b.x,0,bearZ(b))
@@ -55,6 +58,11 @@ function bear(scene){
   material.emissive.setHex(b.flash>0?0xff5221:b.stun?0x2084b0:0x000000)
   ring.material.color.setHex(b.stun?0x44dcff:paw>.5?0xff2309:marked?0xffac19:0xeb3722)
   ring.scale.setScalar((marked?1.21+.055*Math.sin(t*11):1)+paw*.22)
+  charge.visible=dueling&&!b.stun&&b.windup>0
+  if(charge.visible){
+   charge.material.color.setHex(paw>.6?0xff5218:0xffd458)
+   charge.geometry.setDrawRange(0,6*Math.ceil(48*b.windup/1.25))
+  }
  }}
 }
 function ballista(scene,i){
