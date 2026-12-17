@@ -2,25 +2,41 @@ import * as T from 'three'
 import {group,log,cyl,rock,soft,bake,pine,landscape,firepit,rnd,riverX} from './art'
 import {lumberjack,construction,building} from './actors'
 import {icon} from './icons'
-import {newSiege,fronts,count,towerDamage,towerAt,gateZ,bearZ,incoming,costs,fortify,startWave,retry,damage,drum,tick} from './siege'
+import {restoreSiege,fronts,count,towerDamage,towerAt,gateZ,bearZ,incoming,costs,fortify,startWave,retry,damage,drum,tick,canReach} from './siege'
 import {guardScene} from './guards'
+import {mapX,mapZ,home,plots,bridgeZ} from './world'
 const $=id=>document.getElementById(id),clamp=(a,min,max)=>Math.max(min,Math.min(a,max))
 const storage='cedar-camp-v1'
-const state={stage:0,paid:0,wood:0,gold:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0}
+const maxHp=100,healRate=20
+const weapons=[
+ {name:'伐木斧',icon:'axe',damage:10,reach:2.08,period:.71,price:0},
+ {name:'木剑',icon:'sword',damage:16,reach:2.24,period:.62,price:6},
+ {name:'硬木长矛',icon:'spear',damage:23,reach:2.72,period:.68,price:8},
+ {name:'霜纹战斧',icon:'frost',damage:32,reach:2.72,period:.61,price:10}
+]
+const state={stage:0,paid:0,wood:0,gold:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0,hp:maxHp,weapon:0,resting:null}
 try{Object.assign(state,JSON.parse(localStorage.getItem(storage)||'{}'))}catch{}
-const siege=state.siege={...newSiege(),...state.siege}
+const siege=state.siege=restoreSiege(state.siege)
+const equipped=()=>weapons[state.weapon],nextWeapon=()=>weapons[state.weapon+1]
+const canUpgrade=()=>!!nextWeapon()&&state.wood>=nextWeapon().price
+function upgradeWeapon(){
+ if(!canUpgrade())return
+ state.wood-=nextWeapon().price
+ state.weapon++
+ chime();sync();show('shop')
+}
 let resetting=false
 function save(){if(!resetting)try{localStorage.setItem(storage,JSON.stringify(state))}catch{}}
 const tasks=[
- ['伐木场',3.7,-1.05,6,'伐木工自动采集和运送木材'],
- ['保暖帐篷',-3.6,5.85,12,'一位新伙伴加入伐木队'],
- ['工匠小屋',3.64,5.94,20,'每次伐木多赚 1 枚金币'],
- ['瞭望塔',-3.44,-6.75,30,'全队伐木速度提升 25%'],
- ['雪原灯塔',3.51,-6.78,42,'点亮雪原，解锁篝火庆典'],
+ ['伐木场',...plots[0],6,'伐木工自动采集和运送木材'],
+ ['保暖帐篷',...plots[1],12,'一位新伙伴加入伐木队'],
+ ['工匠小屋',...plots[2],20,'每次伐木多赚 1 枚金币'],
+ ['瞭望塔',...plots[3],30,'全队伐木速度提升 25%'],
+ ['雪原灯塔',...plots[4],42,'点亮雪原，解锁篝火庆典'],
  ['篝火庆典',0,0,30,'每次庆典奖励 40 枚金币']
 ]
 const task=()=>tasks[state.stage],capacity=()=>10+state.bag*6
-const upgrades=[['axe','伐木斧','每次多收 1 根木材',12],['bag','背包','容量增加 6 根木材',9],['boot','雪地靴','移动速度提升 20%',8]]
+const upgrades=[['axe','伐木技巧','每次多收 1 根木材',12],['bag','背包','容量增加 6 根木材',9],['boot','雪地靴','移动速度提升 20%',8]]
 const cost=([id,,,n])=>n*(state[id]+1)
 const stageDone=()=>state.stage===5
 const workerLimit=()=>task()[3]-3
@@ -54,7 +70,11 @@ function sync(){
  const tip=state.wood>=need?'木材已备好，点击前往交付':state.wood===capacity()?'背包已满，点击前往交付':state.wood?'靠近工地自动交付 · '+state.paid+' / '+task()[3]:need<=3?'亲自交付最后 '+need+' 根，点击伐木':'靠近松树自动砍伐'
  $('mission').innerHTML=icon('quest')+'<span>'+label+'<small>'+tip+'</small></span>'
  $('target').innerHTML='<span class="marker">'+icon('hammer')+'</span><div>'+icon('wood')+state.paid+' / '+task()[3]+'</div>'
- $('shop').classList.toggle('ready',upgrades.some(u=>state[u[0]]<3&&state.gold>=cost(u)))
+ const w=equipped()
+ $('shop').classList.toggle('ready',canUpgrade()||upgrades.some(u=>state[u[0]]<3&&state.gold>=cost(u)))
+ $('weapon').classList.toggle('ready',canUpgrade())
+ $('weapon').innerHTML=icon(w.icon)+'<span>'+w.name+'<small>攻击 '+w.damage+'</small></span>'
+ updateHealth()
  $('sound').innerHTML=icon(state.muted?'mute':'sound')
  const [,x,z]=task();plot.root.position.set(x,0,z);plot.root.visible=!stageDone()
  plot.stack.forEach((m,i)=>m.visible=i<Math.ceil(state.paid/task()[3]*6))
@@ -77,23 +97,27 @@ function show(name){
    return '<div class="row">'+icon(['tower','tower','wall','hammer'][i])+'<div>'+label+(i<3&&lv?' Lv.'+lv:'')+'<small>'+hint+'</small></div>'+action('fort'+i,price==null?(i===3?'完好':'满级'):(i===3?'修复':lv?'升级':'建造')+icon('wood')+price,'',price==null||price>state.wood)+'</div>'
   }).join('')
   s='<h2>营地防御</h2><p id="defenseInfo">背包木材 '+state.wood+'　·　篝火 '+siege.fire+'/100</p>'+rows+
-   '<p>第 '+siege.wave+' 波 · '+fronts(siege)+' · '+count(siege)+' 只北极熊'+(siege.wave%3===0?'（含头熊）':'')+'<br>点击熊追击，靠近自动挥斧。战鼓能击退熊群。<br>弩塔自动射击，拒马拦住熊群，损坏后可修复。</p>'+
+   '<p>第 '+siege.wave+' 波 · '+fronts(siege)+' · '+count(siege)+' 只北极熊'+(siege.wave%3===0?'（含头熊）':'')+'<br>点击熊追击，近身自动攻击。受伤后点回屋疗伤。<br>弩塔自动射击，拒马拦住熊群，损坏后可修复。</p>'+
    action('lumber','去伐木','secondary')+action('intercept',siege.active?'迎击熊群':'提前迎战')
  }else if(page==='lost'){
   s='<div style="font-size:74px">'+icon('bear')+'</div><h2>篝火熄灭了</h2><p>第 '+siege.wave+' 波突破了防线。基地和物资已保留。<br>重燃篝火后，拒马恢复，另有 45 秒备战。</p>'+action('retry','重燃篝火')
  }else if(page==='plans'){
   s='<h2>营地建设</h2>'+tasks.slice(0,stageDone()?6:5).map(([name,,,n,bonus],i)=>`<div class="row">${icon(i<state.stage?'crest':'hammer')}<div>${name}<small>${bonus}</small></div><strong>${i<state.stage?'已完成':i===state.stage?state.paid+' / '+n:n+' 木材'}</strong></div>`).join('')+'<p>工人会协助备料，最后 3 根木材由你交付。</p>'+action('go',state.wood?'前往交付':'前往伐木')
  }else if(page==='shop'){
-  s='<h2>装备升级</h2><p>可用金币　'+icon('gold')+' '+state.gold+'　·　伐木和建造可获得金币</p>'+upgrades.map(u=>{
+  const w=equipped(),next=nextWeapon()
+  s='<h2>装备升级</h2><p class="wallet">'+icon('wood')+' '+state.wood+'　'+icon('gold')+' '+state.gold+'</p>'+
+   '<div class="gear"><div class="row">'+icon(w.icon)+'<div>已装备 · '+w.name+'<small>攻击 '+w.damage+'　每 '+w.period+' 秒一击</small></div></div>'+
+   (next?'<div class="row">'+icon(next.icon)+'<div>'+next.name+'<small>攻击 '+w.damage+' → '+next.damage+'</small></div>'+action('weapon','升级 '+icon('wood')+next.price,'',!canUpgrade())+'</div>':'<p>武器已满级</p>')+
+   '<p>靠近熊自动攻击，砍树时自动换回伐木斧。</p></div>'+upgrades.map(u=>{
    const [id,label,benefit]=u,n=cost(u),max=state[id]===3
    return `<div class="row">${icon(id)}<div>${label}　Lv.${state[id]+1}<small>${benefit}</small></div>${action(id,max?'已满级':icon('gold')+n,'',max||state.gold<n)}</div>`
-  }).join('')+'<p>装备升级对你的角色生效</p>'+action('back','返回营地')
+  }).join('')+action('back','返回营地')
  }else if(page==='win'){
   s='<div style="font-size:80px">'+icon('crest')+'</div><h2>雪原灯塔已点亮！</h2><p>5 座建筑全部建成，两位伐木工已入驻。<br>你们共收集了 '+state.total+' 根木材。<br>继续向篝火运送木材，就能举办庆典。</p>'+action('back','继续经营')
  }else if(page==='reset'){
   s='<h2>重新开局？</h2><p>将清除本机的营地、木材和装备进度。</p>'+action('pause','取消','secondary')+action('erase','确认重新开始')
  }else{
-  s='<h2>游戏暂停</h2><p>点击目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边自动砍伐，靠近工地自动交付。<br>点击防御，用背包木材建造弩塔、拒马。<br>点击熊追击，按空格或敲战鼓震退熊群。</p><p>已守住 '+(siege.wave-1)+' 波　·　击退 '+siege.kills+' 只北极熊<br>累计采集 '+state.total+' 根木材　·　庆典 '+state.feasts+' 次</p>'+action('reset','重新开局','secondary')+action('back','继续游戏')
+  s='<h2>游戏暂停</h2><p>点击目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边自动砍伐，靠近工地自动交付。<br>用木材升级武器、建造弩塔和拒马。<br>点击熊追击，近身会互相攻击。按空格敲战鼓击退。<br>点房子或按 H 回屋，每秒恢复 '+healRate+' 点生命。<br>生命耗尽会被送回小屋，熊群仍会进攻。</p><p>已守住 '+(siege.wave-1)+' 波　·　击退 '+siege.kills+' 只北极熊<br>累计采集 '+state.total+' 根木材　·　庆典 '+state.feasts+' 次</p>'+action('reset','重新开局','secondary')+action('back','继续游戏')
  }
  $('content').innerHTML=s
 }
@@ -101,7 +125,8 @@ $('content').onclick=e=>{
  const cmd=e.target.closest('button')?.dataset.cmd;if(!cmd)return
  if(cmd==='erase'){resetting=true;try{localStorage.removeItem(storage)}catch{}location.reload();return}
  if(cmd==='reset'||cmd==='pause')return show(cmd)
- if(cmd==='retry'){retry(siege);sync();show('');chime();return}
+ if(cmd==='retry'){retry(siege);leaveHouse();state.hp=maxHp;sync();show('');chime();return}
+ if(cmd==='weapon')return upgradeWeapon()
  if(cmd.startsWith('fort')){
   const i=Number(cmd.slice(-1))
   if(fortify(siege,i,state)){
@@ -129,7 +154,8 @@ $('content').onclick=e=>{
 }
 $('overlay').onclick=e=>{if(e.target===$('overlay'))show('')}
 $('close').onclick=()=>show('')
-$('shop').onclick=()=>show('shop')
+$('shop').onclick=$('weapon').onclick=()=>show('shop')
+$('shelter').onclick=toggleShelter
 $('defend').onclick=()=>show('defense')
 $('defend').innerHTML=icon('shield')+'防御'
 $('bearIcon').innerHTML=icon('bear')
@@ -149,14 +175,14 @@ const scene=new T.Scene(),cam=new T.OrthographicCamera(-10,10,6,-6,.1,100)
 scene.background=new T.Color(0xd1e6ff)
 scene.add(new T.HemisphereLight(0xcdeaff,0xb0ccff,1.82))
 const sun=new T.DirectionalLight(0xfff1dd,2.24)
-sun.position.set(-8,13,6);sun.castShadow=true
-sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:.1,far:48})
-sun.shadow.normalBias=.022;sun.shadow.bias=-.00022;scene.add(sun)
+sun.castShadow=true
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.1,far:64})
+sun.shadow.normalBias=.022;sun.shadow.bias=-.00022;scene.add(sun,sun.target)
 const tilt=.813,sin=Math.sin(tilt),cos=Math.cos(tilt)
 let width,height,viewH,unit,cx=0,cz=.59,battleZoom=0
 function resize(){
  width=innerWidth;height=innerHeight
- viewH=Math.min(18,Math.max(11.85,Math.min(17,20.9*height/width)))
+ viewH=clamp(24.5*height/width,13.6,18)
  unit=height/viewH
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,2100/Math.max(width,height)));renderer.setSize(width,height)
  cam.left=-width/unit/2;cam.right=-cam.left;cam.top=viewH/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
@@ -165,7 +191,11 @@ addEventListener('resize',resize);resize()
 function project(x,y,z){return [width/2+(x-cx)*unit,height/2+((z-cz)*sin-y*cos)*unit]}
 function place(el,x,y,z,limit=false){
  let [a,b]=project(x,y,z)
- if(limit){a=clamp(a,52,width-52);b=clamp(b,135,height-112)}
+ if(limit){
+  a=clamp(a,53,width-53)
+  const bottom=width<=575?(siege.active&&a>width-122?245:170):120
+  b=clamp(b,Math.min(244,height*.44),height-bottom)
+ }
  el.style.transform='translate('+a+'px,'+b+'px) translate(-50%,-100%)'
 }
 landscape(scene)
@@ -175,28 +205,45 @@ function build(id,x,z,animate=false){
  g.rotation.y=id===0?.25:id%2?-.23:.17
  building(g,id)
  const scale=g.scale.x
- houses.push({g,id,x,z,scale,birth:animate?time:-10})
+ const door=id<=3?{x:x+Math.sin(g.rotation.y)*1.88,z:z+Math.cos(g.rotation.y)*1.88}:null
+ houses.push({g,id,x,z,scale,door,birth:animate?time:-10})
  if([0,1,3].includes(id))chimneys.push(new T.Vector3(-.97,3.49,-.49).applyAxisAngle(new T.Vector3(0,1,0),g.rotation.y).add(g.position))
 }
-build(0,-3.58,-1.41)
+build(0,home.x,home.z)
 for(let j=0;j<state.stage;j++)build(j+1,tasks[j][1],tasks[j][2])
-const trees=[],stumps=group(scene)
+const trees=[],stumps=group(scene),treeGrid=new Map()
+const cell=(x,z)=>Math.floor(x)*128+Math.floor(z)
 function addTree(x,z,s){
- if(Math.abs(x)<1.97&&Math.abs(z)>4)x=Math.sign(x)*1.93
  const g=pine(scene,x,z,s,Math.floor(rnd()*6))
  const stump=group(stumps,x,0,z)
  cyl(stump,0x693723,0,.175,0,.235,.35,.89,8);cyl(stump,0xf7b265,0,.355,0,.181,.02,1,8)
  soft(scene,x,z,.99*s,.86*s,0x3a5684,.45)
- trees.push({x,z,g,s,hp:6,respawn:0,fall:0,shake:0})
+ const tree={x,z,g,s,hp:6,respawn:0,fall:0,shake:0}
+ trees.push(tree)
+ // Cache only the trunks that could block a given pathfinding cell.
+ for(let i=Math.floor(x-.51);i<=x+.51;i++)for(let j=Math.floor(z-.51);j<=z+.51;j++){
+  const key=cell(i,j)
+  if(!treeGrid.has(key))treeGrid.set(key,[])
+  treeGrid.get(key).push(tree)
+ }
 }
-for(const a of [[-2.68,3.48,.96],[-5.39,2.36,1.07],[-5.97,-.66,.78],[3.13,3.49,.93],[5.37,2.31,1.08],[6.62,.26,1.12],[-1.28,-4.84,1.08],[1.04,-5.48,.85],[-5.91,-4.93,.97],[5.85,-4.62,1.17],[-1.55,6.42,.83],[1.68,6.81,.99]])addTree(...a)
-for(let i=0;i<420;i++){
- const x=rnd()*28-14,z=rnd()*26-13
- if(Math.hypot(x,z)>13.4||Math.abs(riverX(z)-x)<1.64||Math.abs(x)<1.95||(Math.abs(x)<6.46&&Math.abs(z)<8.3)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.43))continue
+for(const a of [
+ [2.96,4.57,.97],[-3.26,4.93,1.08],[-5.71,3.56,.83],[-7.52,4.9,1.25],[6.44,3.25,1.09],[7.92,4.62,.81],
+ [-9.62,-2.87,1.15],[-10.39,-.98,.78],[9.88,-1.94,1.23],[9.44,.28,.86],
+ [-3.04,-3.11,.94],[3.22,-3.61,1.02],[-7.97,-5.57,.92],[7.47,-5.69,1.18],
+ [-2.78,-10.83,1.18],[3.16,-12.98,.91],[-3.62,10.14,.94],[3.91,9.66,1.09]
+])addTree(...a)
+for(let i=0;i<1250;i++){
+ const x=(rnd()*2-1)*(mapX-.32),z=(rnd()*2-1)*(mapZ-.32)
+ if(Math.abs(riverX(z)-x)<1.95||Math.abs(x)<2.2||(Math.abs(x)<12.35&&Math.abs(z)<8.65))continue
+ if(plots.some(([px,pz])=>Math.abs(px-x)<2.78&&Math.abs(pz-z)<2.95))continue
+ if(trees.some(t=>(t.x-x)**2+(t.z-z)**2<1.67**2))continue
  addTree(x,z,.69+rnd()*.72)
 }
-bake(stumps)
+bake(stumps,false)
 const hero=lumberjack(scene),pos=hero.root.position;pos.set(.1,0,2.92);hero.turn.rotation.y=-.27
+let inside=houses.find(h=>h.id===state.resting&&h.door),healing=0,wasInside
+if(inside){pos.copy(inside.g.position);hero.root.visible=false}
 const drawGuards=guardScene(scene,$('world'))
 const workers=[]
 function hire(){
@@ -237,7 +284,11 @@ function effects(dt){
  }
  for(let i=0;i<flakes.length;i+=3){
   flakes[i]+=.33*dt;flakes[i+1]-=dt*(.62+i%7*.12)
-  if(flakes[i+1]<0){flakes[i+1]=9;flakes[i]=rnd()*38-19}
+  if(flakes[i+1]<0){flakes[i+1]=9;flakes[i]=cx+rnd()*38-19}
+  if(flakes[i]>cx+19)flakes[i]-=38
+  if(flakes[i]<cx-19)flakes[i]+=38
+  if(flakes[i+2]>cz+19)flakes[i+2]-=38
+  if(flakes[i+2]<cz-19)flakes[i+2]+=38
  }
  snowGeo.attributes.position.needsUpdate=true
  if(rnd()<dt*11)puff(rnd()*.8-.4,1.26,rnd()*.66-.33,0xffbd24,.19,1.59,.12,.042,.45+rnd()*.74)
@@ -262,11 +313,12 @@ function effects(dt){
    t.g.scale.setScalar(t.s*Math.min(1,Math.max(0,2-1.6*a)))
    if(a>=1.25){t.fall=0;t.g.visible=false;t.g.rotation.z=0}
   }else if(t.respawn){
-   if(time>=t.respawn&&Math.hypot(pos.x-t.x,pos.z-t.z)>1.25){t.g.visible=true;t.hp=6;t.respawn=0;t.g.scale.setScalar(.04)}
+   if(time>=t.respawn&&dist(pos,t)>1.25&&workers.every(w=>dist(w.pos,t)>.85)){
+    t.g.visible=true;t.hp=6;t.respawn=0;t.g.scale.setScalar(.04)
+   }
   }else{
    t.g.rotation.z=t.shake>time?.094*Math.sin((t.shake-time)*36):0
-   const shrink=Math.abs(pos.x-t.x)<.82*t.s&&pos.z<t.z-.24&&pos.z>t.z-t.s*3.1 ||
-    siege.active&&Math.abs(t.x)<2.1&&Math.abs(t.z)>3.2
+   const shrink=Math.abs(pos.x-t.x)<1.05*t.s&&pos.z<t.z-.24&&pos.z>t.z-t.s*3.1
    const s=t.s*(shrink?.38:1)
    if(Math.abs(t.g.scale.x-s)>.002)t.g.scale.setScalar(T.MathUtils.lerp(t.g.scale.x,s,Math.min(1,dt*9)))
   }
@@ -283,9 +335,9 @@ function nearest(v,max=Infinity,exclude=null){
  return choice
 }
 function blocked(x,z){
- if(Math.abs(x)>11.8||Math.abs(z)>10.75||Math.hypot(x,z)<1.08)return true
+ if(Math.abs(x)>mapX||Math.abs(z)>mapZ||Math.hypot(x,z)<1.08)return true
  if(houses.some(h=>Math.abs(h.x-x)<(h.id>=4?1.15:1.62)&&Math.abs(h.z-z)<1.31))return true
- return trees.some(t=>t.hp&&(x-t.x)**2+(z-t.z)**2<.26)
+ return !!treeGrid.get(cell(x,z))?.some(t=>t.hp&&(x-t.x)**2+(z-t.z)**2<.26)
 }
 // Search a compact grid only when a new destination is picked.
 function route(v,goal,reach){
@@ -323,13 +375,61 @@ function site(){return {x:task()[1],z:task()[2]}}
 const ring=new T.Mesh(new T.RingGeometry(.36,.425,36),new T.MeshBasicMaterial({color:0xff9d20,side:T.DoubleSide}))
 ring.rotation.x=-Math.PI/2;scene.add(ring)
 function begin(){$('hint').style.opacity=0;audioStart()}
+function updateHealth(){
+ const ratio=state.hp/maxHp*100+'%'
+ $('lifeFill').style.width=ratio
+ $('lifeText').textContent=state.hp+' / '+maxHp
+ $('heroBar').firstChild.style.width=ratio
+ $('vitals').classList.toggle('critical',state.hp<=30&&!inside)
+ $('vitals').classList.toggle('resting',!!inside)
+ if(wasInside!==!!inside){
+  wasInside=!!inside
+  $('shelter').innerHTML=inside?icon('exit')+'出屋':icon('home')+'回屋'
+ }
+ $('restLabel').textContent=state.hp===maxHp?'已恢复满血':'屋内恢复 +'+healRate+' / 秒'
+}
+function enterHouse(h,down=false){
+ inside=h;state.resting=h.id;healing=0
+ destination=prey=aimTree=swingTree=null;swing=0
+ keys.clear();release()
+ hero.root.visible=false;pos.copy(h.g.position)
+ $('treebar').hidden=true
+ updateHealth();save()
+ if(down)toast('生命耗尽，已送回小屋休养')
+ beep(392,.28,'sine',.08);beep(523,.34,'sine',.08,.12)
+}
+function leaveHouse(){
+ if(!inside)return
+ // A player may leave immediately after being rescued, before the first healing tick.
+ state.hp=Math.max(1,state.hp)
+ pos.set(inside.door.x,.02,inside.door.z+.66)
+ inside=null;state.resting=null;hero.root.visible=true
+ hero.turn.rotation.y=0
+ updateHealth();save()
+}
+function toggleShelter(){
+ begin()
+ if(inside)return leaveHouse()
+ const nearestDoor=houses.filter(h=>h.door).sort((a,b)=>dist(pos,a.door)-dist(pos,b.door))[0].door
+ go(nearestDoor,'shelter')
+}
+function recover(dt){
+ if(state.hp>=maxHp)return
+ healing+=dt*healRate
+ const n=Math.floor(healing)
+ if(!n)return
+ healing-=n;state.hp=Math.min(maxHp,state.hp+n)
+ updateHealth()
+ if(state.hp===maxHp){save();chime()}
+}
+const approach={tree:1.18,site:1.42,bear:.69,shelter:.46,ground:.28}
 function go(v,kind='ground'){
  if(!v)return
- begin()
+ begin();leaveHouse()
  if(kind!=='bear')prey=null
  if(kind==='tree'&&state.wood===capacity()){toast('背包已满，去工地交付木材吧');go(site(),'site');return}
- destination={v,kind,path:route(pos,v,kind==='tree'?1.18:kind==='site'?1.42:kind==='bear'?1.52:.26)}
- if(kind==='tree')aimTree=v
+ destination={v,kind,path:route(pos,v,approach[kind])}
+ aimTree=kind==='tree'?v:null
  if(kind!=='bear')beep(423,.11,'sine',.04,0,610)
 }
 function mission(){
@@ -354,7 +454,10 @@ function give(n){
    state.gold+=reward
    if(state.stage<=2)hire()
    toast(label+'建成！  金币 +'+reward)
-   if(Math.abs(pos.x-x)<1.69&&Math.abs(pos.z-z)<1.37)pos.z=z+1.57
+   // The delivery zone becomes solid when the building is finished.
+   for(const v of [pos,...workers.map(w=>w.pos)]){
+    if(Math.abs(v.x-x)<1.69&&Math.abs(v.z-z)<1.37)v.z=z+1.72
+   }
    if(stageDone())show('win')
   }
   for(const w of workers){w.path=null;w.target=null}
@@ -370,7 +473,7 @@ function fell(t,count,player){
   state.wood+=amount;state.gold+=state.stage>=3?2:1
   burst(t.x,t.z,7,true);fly(pos.x+.53,pos.z,'+'+amount+icon('wood'))
   beep(190,.128,'triangle',.27,0,56);beep(752,.15,'sine',.045,.11,1020)
- if(state.wood>=capacity())toast('背包已满，可建防御或去工地交付')
+  if(state.wood>=capacity())toast('背包已满，可升级武器、建防御或交付木材')
   sync()
  }
  if(!t.hp){
@@ -383,16 +486,28 @@ function face(model,x,z,dt){
  const a=model.turn.rotation.y,b=Math.atan2(x,z)-a
  model.turn.rotation.y+=Math.atan2(Math.sin(b),Math.cos(b))*Math.min(1,dt*18)
 }
-let prey=null,nextRoute=0,axeClock=0,flashUntil=0,previousHud='',savedAt=0
+let prey=null,nextRoute=0,attackClock=0,flashUntil=0,previousHud='',savedAt=0
 function bearPoint(b){return {x:b.x,z:bearZ(b)}}
 function intercept(b){
  prey=b||incoming(siege).sort((a,b)=>a.distance-b.distance)[0]||null
  if(!prey){toast('留意'+fronts(siege)+'，下一只熊即将出现');return}
  aimTree=null;destination=null;nextRoute=0
- begin()
+ begin();leaveHouse()
 }
 function combatEvent(event,b,n){
  switch(event){
+  case 'wound':
+   if(inside)return
+   state.hp=Math.max(0,state.hp-n)
+   flashUntil=time+.25
+   fly(pos.x+.46,pos.z,'<span style="color:#ff7b73">−'+n+'</span>')
+   beep(133,.28,'sawtooth',.087,0,36)
+   if(!state.hp)enterHouse(houses[0],true)
+   else{
+    updateHealth();save()
+    if(state.hp<=30&&state.hp+n>30)toast('生命值低，点「回屋」恢复')
+   }
+   break
   case 'hit':
    fly(b.x,bearZ(b),'<span style="color:#ffdd80">−'+n+'</span>')
    beep(156,.085,'triangle',.13,0,52)
@@ -443,7 +558,7 @@ function hud(){
  $('defend').classList.toggle('ready',costs(siege).some(n=>n!=null&&n<=state.wood))
 }
 function pursue(dt){
- axeClock=Math.max(0,axeClock-dt)
+ attackClock=Math.max(0,attackClock-dt)
  if(!prey)return
  if(!prey.hp||!siege.active){
   prey=null
@@ -451,41 +566,55 @@ function pursue(dt){
   return
  }
  const p=bearPoint(prey)
- if(dist(pos,p)<=1.88){destination=null;return}
+ if(canReach(prey,pos,equipped().reach,siege)){destination=null;return}
  if(time>=nextRoute){
   go(p,'bear');nextRoute=time+.28
  }
 }
 function melee(dt,moving){
- const close=b=>b.hp&&dist(pos,bearPoint(b))<2.08
- const foe=prey&&close(prey)?prey:incoming(siege).filter(close).sort((a,b)=>a.distance-b.distance)[0]
+ const w=equipped(),close=b=>canReach(b,pos,w.reach,siege)
+ const foe=prey&&close(prey)?prey:incoming(siege).filter(close).sort((a,b)=>dist(pos,bearPoint(a))-dist(pos,bearPoint(b)))[0]
  if(!foe)return false
  face(hero,foe.x-pos.x,bearZ(foe)-pos.z,dt)
- if(!axeClock){
-  axeClock=.71
-  damage(siege,foe,10+state.axe*4,combatEvent)
+ if(!attackClock){
+  attackClock=w.period
+  damage(siege,foe,w.damage,combatEvent)
  }
- hero.pose(time,moving,Math.min(1,(.71-axeClock)*2.1),Math.min(state.wood,8))
+ hero.pose(time,moving,attackPhase(),Math.min(state.wood,8),state.weapon)
  return true
+}
+function attackPhase(){
+ return attackClock>0?clamp(.18+(equipped().period-attackClock)*2.3,0,1):0
 }
 let swing=0,swingTree=null
 function control(dt){
  pursue(dt)
  const dx=stick.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const dz=stick.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
- const len=Math.hypot(dx,dz),speed=dt*4.46*(1+state.boot*.2)
+ const len=Math.hypot(dx,dz),speed=dt*5.6*(1+state.boot*.2)
+ if(inside){
+  if(len<=.08){recover(dt);return}
+  leaveHouse()
+ }
  const x=pos.x,z=pos.z
  if(len>.08){
   destination=null;aimTree=null;prey=null
   const s=speed/Math.max(1,len)
   if(!blocked(x+dx*s,z))pos.x+=dx*s
   if(!blocked(pos.x,z+dz*s))pos.z+=dz*s
+  if(dz<0){
+   const h=houses.find(h=>h.door&&dist(pos,h.door)<.52)
+   if(h)return enterHouse(h)
+  }
  }else if(destination){
   walk(pos,destination.path,speed)
+  if(destination.kind==='shelter'&&dist(pos,destination.v)<.55){
+   return enterHouse(houses.find(h=>h.door===destination.v))
+  }
   if(!destination.path.length)destination=null
  }
  const moving=Math.hypot(x-pos.x,z-pos.z)>.0005
- pos.y=Math.abs(riverX(pos.z)-pos.x)<1.6&&Math.abs(pos.z-2.3)<.9?.26:.02
+ pos.y=Math.abs(riverX(bridgeZ)-pos.x)<1.6&&Math.abs(pos.z-bridgeZ)<.9?.26:.02
  if(moving){
   face(hero,pos.x-x,pos.z-z,dt)
   if(time>stepTime){
@@ -497,9 +626,9 @@ function control(dt){
  }
  const at=dist(pos,site())<1.72
  if(siege.active&&melee(dt,moving)){
-  swing=0;swingTree=null;$('playerbar').hidden=true;return
+  swing=0;swingTree=null;$('treebar').hidden=true;return
  }
- if(at&&state.wood&&time>=delivery&&!prey){
+ if(at&&state.wood&&time>=delivery&&!prey&&destination?.kind!=='shelter'){
   toss(pos);state.wood--;delivery=time+.093;give(1)
  }
  let tree=null
@@ -514,9 +643,9 @@ function control(dt){
   if(swing>=.69&&prev<.69)fell(tree,Math.min(state.axe+1,capacity()-state.wood),true)
   if(swing>=1)swing-=1
  }
- hero.pose(time,moving,swing,Math.min(state.wood,8))
- $('playerbar').hidden=!tree
- if(tree)$('playerbar').firstChild.style.width=(tree.hp/6*100)+'%'
+ hero.pose(time,moving,tree?swing:attackPhase(),Math.min(state.wood,8),tree?0:state.weapon)
+ $('treebar').hidden=!tree
+ if(tree)$('treebar').firstChild.style.width=(tree.hp/6*100)+'%'
 }
 function work(w,dt){
  const v=w.pos,x=v.x,z=v.z
@@ -533,7 +662,7 @@ function work(w,dt){
  if(w.target?.x!==target.x||w.target?.z!==target.z||!w.path){
   w.path=route(v,target,w.tree?1.26:1.42);w.target=target
  }
- walk(v,w.path,dt*2.24)
+ walk(v,w.path,dt*3.2)
  const moving=dist(v,{x,z})>.001
  if(moving)face(w.model,v.x-x,v.z-z,dt)
  else{
@@ -550,33 +679,40 @@ function work(w,dt){
 }
 function view(dt){
  const follow=(v,pad)=>Math.sign(v)*Math.max(0,Math.abs(v)-pad)
- let tx=follow(pos.x,Math.max(.2,cam.right-8.5)),tz=.59+follow(pos.z-1.6,1.56)
+ let tx=follow(pos.x,clamp(cam.right-10.7,.3,4)),tz=.59+follow(pos.z-1.6,1.56)
  const k=1-Math.exp(-6.7*dt)
  // Frame both approaches when possible, keeping the player in view.
  battleZoom+=((siege.active?1:0)-battleZoom)*Math.min(1,dt*3.9)
- const span=viewH+Math.max(0,16.3-viewH)*battleZoom
+ const span=viewH+Math.max(0,19.4-viewH)*battleZoom
  if(Math.abs(span-cam.top*2)>.002){
   unit=height/span;cam.left=-width/unit/2;cam.right=-cam.left;cam.top=span/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
  }
  if(siege.active){
-  const anchor=siege.wave===1?-2:siege.wave===2?1.55:-.83
-  tx=follow(pos.x,Math.max(.7,cam.right-1.44))
-  tz=anchor+follow(pos.z-anchor,Math.max(3.1,cam.top/sin-3.55))
+  const anchor=siege.wave===1?-3:siege.wave===2?2.5:-.83
+  tx=follow(pos.x,clamp(cam.right-3.2,.7,7))
+  tz=anchor+follow(pos.z-anchor,cam.top/sin*.43)
  }
  cx+=(tx-cx)*k;cz+=(tz-cz)*k
+ // Keep a margin for trees whose shadows fall across the edge of the view.
+ for(const t of trees)t.g.castShadow=Math.abs(t.x-cx)<cam.right+3&&Math.abs(t.z-cz)<cam.top/sin+3
+ sun.target.position.set(cx,0,cz);sun.position.set(cx-14,22,cz+10.5)
  cam.position.set(cx,sin*34,cz+cos*34);cam.lookAt(cx,0,cz)
  place($('target'),task()[1],stageDone()?1.96:.21,task()[2]+.24,true)
  $('target').hidden=stageDone()&&siege.active
  hud();drawGuards(siege,time,place,prey)
  guideTree=nearest(pos)
- const showGuide=!siege.active&&guideTree&&!swingTree&&!destination&&!state.wood&&dist(pos,guideTree)>1.9
+ const showGuide=!inside&&!siege.active&&guideTree&&!swingTree&&!destination&&!state.wood&&dist(pos,guideTree)>1.9
  $('guide').hidden=!showGuide
  if(showGuide){
   const [gx,gy]=project(guideTree.x,guideTree.s*3.31,guideTree.z),[hx,hy]=project(pos.x,1,pos.z)
   $('guide').hidden=Math.abs(gx-hx)<unit*.88&&Math.abs(gy-hy-30)<unit
   place($('guide'),guideTree.x,guideTree.s*3.31,guideTree.z)
  }
- if(swingTree)place($('playerbar'),swingTree.x,swingTree.s*3.6,swingTree.z)
+ if(swingTree)place($('treebar'),swingTree.x,swingTree.s*3.6,swingTree.z)
+ $('heroBar').hidden=!!inside||!siege.active
+ if(!$('heroBar').hidden)place($('heroBar'),pos.x,pos.y+2.55,pos.z)
+ $('rest').hidden=!inside
+ if(inside)place($('rest'),inside.x,inside.id===2?2.8:3.45,inside.z)
  ring.visible=!!destination
  if(destination){
   ring.position.set(destination.v.x,.124,destination.v.z)
@@ -593,6 +729,15 @@ function select(x,y){
   if(d<unit*(b.boss?1.02:.81)&&d<best){candidate=b;best=d}
  }
  if(candidate){intercept(candidate);return}
+ for(const h of houses){
+  if(!h.door)continue
+  const [a,b]=project(h.x,1.25*h.g.scale.y,h.z)
+  if(Math.abs(x-a)<unit*1.66&&Math.abs(y-b)<unit*(1+.95*h.g.scale.y)){
+   if(h===inside)leaveHouse()
+   else go(h.door,'shelter')
+   return
+  }
+ }
  for(const t of trees){
   if(!t.hp)continue
   const [a,b]=project(t.x,1.58*t.s,t.z),r=unit*t.s
@@ -602,7 +747,7 @@ function select(x,y){
  const v={x:cx+(x-width/2)/unit,z:cz+(y-height/2)/(unit*sin)}
  if(dist(v,site())<1.72)go(site(),'site')
  else if(candidate)go(candidate,'tree')
- else go({x:clamp(v.x,-11.75,11.75),z:clamp(v.z,-10.7,10.7)})
+ else go({x:clamp(v.x,-mapX,mapX),z:clamp(v.z,-mapZ,mapZ)})
 }
 function release(){
  pointer=null;stick.x=stick.z=0
@@ -637,23 +782,27 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=release
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat){show(page?'':'pause');return}
+ if(!page&&e.code==='KeyH'&&!e.repeat){toggleShelter();return}
  if(!page&&e.code==='Space'&&siege.active){
   e.preventDefault();if(!e.repeat){audioStart();drum(siege,combatEvent)}
   return
  }
  if(page||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code))return
- e.preventDefault();begin();keys.add(e.code)
+ e.preventDefault()
+ if(!e.repeat){begin();keys.add(e.code)}
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{keys.clear();release()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();release();save()}})
 document.addEventListener('pointerdown',audioStart,{passive:true})
 $('guide').innerHTML='<span class="marker">'+icon('axe')+'</span>'
+$('heart').innerHTML=icon('heart')
+$('restIcon').innerHTML=icon('home')
 sync()
 let last=performance.now()
 function stepGame(dt){
  if(page||document.hidden)return
- time+=dt;tick(siege,dt,combatEvent)
+ time+=dt;tick(siege,dt,combatEvent,inside?null:pos)
  if(!page)control(dt)
  for(const w of workers)if(!page)work(w,dt)
  if(time-savedAt>=(siege.active?1:3)){savedAt=time;save()}

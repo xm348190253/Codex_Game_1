@@ -35,18 +35,26 @@ function bear(scene){
  body.traverse(m=>{if(m.isMesh)m.material=material})
  const ring=new T.Mesh(new T.RingGeometry(.96,1.026,32),new T.MeshBasicMaterial({color:0xe03922,transparent:true,opacity:.78}))
  ring.rotation.x=-Math.PI/2;ring.position.y=.105;root.add(ring)
+ let lastPose=-Infinity
  return {root,pose(b,t,marked){
-  root.visible=true;root.position.set(b.x,0,bearZ(b));root.rotation.y=b.side<0?0:Math.PI
+  root.visible=true;root.position.set(b.x,0,bearZ(b))
+  const dueling=b.target==='player'
+  const angle=dueling?b.facing:b.side<0?0:Math.PI
+  const turn=angle-root.rotation.y
+  root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,(t-lastPose)*14)
+  lastPose=t
   root.scale.setScalar(b.boss?1.06:.88);armor.visible=b.boss
-  const step=b.stun||b.windup?0:Math.sin(t*9+b.id)
+  const step=b.stun||b.target?0:Math.sin(t*10+b.id)
   const attack=b.hit?Math.sin(b.hit/.32*Math.PI):0
-  body.position.set(0,.044*Math.abs(step),attack*.32)
-  body.rotation.z=b.stun?.12*Math.sin(t*17):.046*step
-  head.rotation.x=attack*.66-Math.max(0,b.windup-.63)*.6+.055*Math.sin(t*4)
-  feet.forEach((m,i)=>m.rotation.x=step*[1,-1,-1,1][i]*.45-(i%2?attack*.82:0))
+  const ready=Math.max(0,b.windup-.65)/.6,paw=dueling?ready:0
+  body.position.set(0,.044*Math.abs(step)+.095*paw,attack*.32-.11*paw)
+  body.rotation.z=b.stun?.12*Math.sin(t*17):.046*step+.12*paw
+  body.rotation.x=-.14*paw
+  head.rotation.x=attack*.66-ready*.36+.055*Math.sin(t*4)
+  feet.forEach((m,i)=>m.rotation.x=step*[1,-1,-1,1][i]*.45-(i%2?attack*.82:0)-(i===1?paw*1.15:0))
   material.emissive.setHex(b.flash>0?0xff5221:b.stun?0x2084b0:0x000000)
-  ring.material.color.setHex(marked?0xffac19:b.stun?0x44dcff:0xeb3722)
-  ring.scale.setScalar(marked?1.21+.055*Math.sin(t*11):1)
+  ring.material.color.setHex(b.stun?0x44dcff:paw>.5?0xff2309:marked?0xffac19:0xeb3722)
+  ring.scale.setScalar((marked?1.21+.055*Math.sin(t*11):1)+paw*.22)
  }}
 }
 function ballista(scene,i){
@@ -112,7 +120,7 @@ export function guardScene(scene,world){
    if(!models[b.id])models[b.id]={...bear(scene),bar:health(world,'red')}
    const model=models[b.id]
    model.pose(b,t,b===marked)
-   model.bar.set(place,b.x,b.boss?2.58:2.07,bearZ(b),b.hp/b.max)
+   model.bar.set(place,b.x+Math.sign(b.x)*.24,b.boss?2.58:2.07,bearZ(b),b.hp/b.max)
   }
   for(let i=0;i<2;i++){
    const tower=towers[i],level=s.towers[i],gate=gates[i],m=bolts[i]
@@ -129,6 +137,6 @@ export function guardScene(scene,world){
    m.lookAt(b.x,1.05,bearZ(b))
   }
   const elapsed=12-s.drum
-  pulse.visible=elapsed<.72;pulse.scale.setScalar(.5+13*elapsed);pulse.material.opacity=Math.max(0,1-elapsed/.72)
+  pulse.visible=elapsed<.8;pulse.scale.setScalar(.5+26*elapsed);pulse.material.opacity=Math.max(0,1-elapsed/.8)
  }
 }

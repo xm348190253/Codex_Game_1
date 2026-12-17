@@ -10,7 +10,9 @@
 <canvas id="scene" aria-label="雪松营地，用方向键、WASD 或点击雪地移动"></canvas>
 <div id="shade"></div>
 <div id="world">
-  <div id="target"></div><div id="guide"></div><div id="playerbar"><i></i></div>
+  <div id="target"></div><div id="guide"></div><div id="treebar" hidden><i></i></div>
+  <div id="heroBar" class="health" hidden><i></i></div>
+  <div id="rest" hidden><span id="restIcon"></span><span id="restLabel"></span></div>
 </div>
 <header>
   <button class="panel badge" id="camp"><span id="crest"></span><span>雪松营地 <b id="level"></b><small id="progress"></small></span></button>
@@ -23,6 +25,11 @@
 <div id="toast"></div>
 <div id="pad"><i></i></div>
 <div id="hint"><kbd>WASD</kbd> 或方向键移动<span></span>点击目标自动前往</div>
+<div class="panel" id="vitals">
+  <button id="weapon" title="用木材升级武器"></button>
+  <div id="life"><span id="heart"></span><i id="lifeFill"></i><b id="lifeText"></b></div>
+  <button id="shelter" title="回屋恢复生命或出屋 (H)"></button>
+</div>
 <nav><button id="defend"></button><button id="plans"></button><button id="shop"></button></nav>
 <div id="overlay" hidden><section class="panel" role="dialog" aria-modal="true"><button id="close" aria-label="关闭">×</button><div id="content"></div></section></div>
 <noscript>请启用 JavaScript 后再进入雪松营地。</noscript>

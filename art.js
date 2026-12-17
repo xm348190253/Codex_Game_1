@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mapX,mapZ,gateZ,home,plots,bridgeZ} from './world'
 const pi=Math.PI
 let seed=9413
 export function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
@@ -90,13 +91,15 @@ function pineLayer(p,y,r,h,color,snowCap){
 }
 const pines=[]
 export function pine(p,x,z,size,variant){
- const g=group(p,x,0,z)
  if(!pines[variant]){
+  const g=group(null)
   cyl(g,bark,0,.56,0,.19,1.15,.72,8)
   const palette=[[0x07524e,0x0b6960,0x158075],[0x113f4b,0x125461,0x17686a],[0x13564a,0x19765c,0x229375]][variant%3]
   for(let j=0;j<3;j++)pineLayer(g,.61+j*.68,1.06-j*.19,1.55-j*.06,palette[j],true)
   pines[variant]=bake(g)
- }else g.add(pines[variant].clone())
+ }
+ const g=pines[variant].clone()
+ p.add(g);g.position.set(x,0,z)
  g.rotation.y=rnd()*6;g.scale.setScalar(size)
  return g
 }
@@ -116,54 +119,124 @@ export function fence(p,x,z,n,angle=0){
   }
  }
 }
-export function riverX(z){return -8.4+Math.sin(z*.63)*.74-Math.cos(z*.37)*.42}
-export function landscape(scene){
- const base=group(scene),trim=group(scene)
- box(base,0xdbeef9,0,-.17,0,100,.34,100)
- const stream=group(scene)
- for(let i=-32;i<32;i+=.5){
-  const x=riverX(i)
+export function riverX(z){return -16.8+Math.sin(z*.38)*1.27-Math.cos(z*.23)*.71}
+function river(scene){
+ const streams=Array.from({length:10},()=>group(scene)),bridge=group(scene),bx=riverX(bridgeZ)
+ for(let i=-40;i<40;i+=.5){
+  const stream=streams[Math.floor((i+40)/8)],x=riverX(i)
   box(stream,pick([0x69c9e4,0x64c5e2,0x77cfea]),x,.008,i,2.18,.016,.501)
   if(rnd()>.3)box(stream,0xb7efff,x+rnd()*1.5-.75,.018,i,.12+rnd()*.45,.01,.035)
   for(const s of [-1,1]){
-   rock(base,0x9ad5e9,x+s*1.16,.055,i,.34,.14,.48)
-   rock(base,snow,x+s*1.33,.1,i,.47,.22,.53)
-   if(rnd()<.24)boulder(trim,x+s*1.6,i,.27+rnd()*.5)
+   const clear=Math.abs(i-bridgeZ)<1.4
+   rock(stream,0x9ad5e9,x+s*1.16,.055,i,.34,.14,.48)
+   rock(stream,snow,x+s*1.33,.1,i,.47,clear?.09:.22,.53)
+   if(!clear&&rnd()<.24)boulder(stream,x+s*1.6,i,.27+rnd()*.5)
   }
  }
- for(let j=0;j<13;j++)box(trim, j%3===0?0xb67240:0xa56037,riverX(2.3)+j*.245-1.47,.19,2.3,.23,.17,1.9)
- for(const s of [-1,1])fence(trim,riverX(2.3)-1.56,2.3+s*.92,3)
- for(let j=0;j<420;j++){
-  const x=rnd()*34-17,z=rnd()*30-15
-  if(Math.abs(x-riverX(z))<1.55)continue
-  const d=Math.hypot(x,z)
-  if(d>7&&rnd()<.23)boulder(trim,x,z,.27+rnd()*.64)
-  else if(d>4&&rnd()<.22){
-   for(let i=-1;i<=1;i++)box(trim,pick([0xb07b49,0xe1ab5b,0x996735]),x+i*.085,.11,z,.043,.23+rnd()*.18,.04).rotation.z=-i*.37
-   rock(trim,snow,x,.035,z,.22,.09,.23)
+ for(let j=-6;j<=6;j++)box(bridge,j%3===0?0xb67240:0xa56037,bx+j*.245,.19,bridgeZ,.23,.17,1.9)
+ for(const s of [-1,1])fence(bridge,bx-1.56,bridgeZ+s*.92,3)
+ for(const stream of streams)bake(stream,false)
+ bake(bridge)
+}
+// Only the top of a snow patch is visible above the ground.
+function drift(g,c,x,z,w,h,d){
+ const shape=cached('drift',()=>new T.ConeGeometry(1,1,8,1,true))
+ mesh(g,shape,c,x,h*.43,z,w,h,d).rotation.y=rnd()*6
+}
+function snowfield(scene){
+ box(scene,0xdbeef9,0,-.17,0,128,.34,128).castShadow=false
+ // Separate batches let the camera cull distant rocks on the larger map.
+ const patches=new Map()
+ function patch(x,z){
+  const id=Math.round(x/15)+Math.round(z/15)*10
+  if(!patches.has(id))patches.set(id,group(scene))
+  return patches.get(id)
+ }
+ for(let j=0;j<980;j++){
+  const x=(rnd()*2-1)*(mapX+1),z=(rnd()*2-1)*(mapZ+1)
+  if(Math.abs(x-riverX(z))<1.75)continue
+  const g=patch(x,z),wild=Math.abs(x)>12.4||Math.abs(z)>16.2
+  if(wild&&Math.abs(x)>2&&Math.abs(z-bridgeZ)>1.2&&rnd()<.25)boulder(g,x,z,.27+rnd()*.64)
+  else if((wild||Math.abs(x)>9)&&Math.abs(x)>2&&rnd()<.25){
+   for(let i=-1;i<=1;i++)box(g,pick([0xb07b49,0xe1ab5b,0x996735]),x+i*.085,.11,z,.043,.23+rnd()*.18,.04).rotation.z=-i*.37
+   rock(g,snow,x,.035,z,.22,.09,.23)
   }else{
    const s=.05+rnd()*.23
-   rock(base,pick([0xf1faff,0xeaf8ff,0xc6e0f1]),x,-.008,z,s*1.35,.026+s*.13,s)
+   drift(g,pick([0xf1faff,0xeaf8ff,0xc6e0f1]),x,z,s*1.35,.016+s*.08,s)
   }
  }
- for(let j=0;j<155;j++){
-  const a=j*2.4,r=14+rnd()*5,x=Math.cos(a)*r,z=Math.sin(a)*r
-  boulder(trim,x,z,1.2+rnd()*2)
+ // Keep the rock banks outside all four playable corners.
+ for(const side of [-1,1])for(const edge of [0,1]){
+  const along=edge?mapX:mapZ,across=edge?mapZ:mapX
+  for(let i=-along-3;i<=along+3;i+=1.25){
+   for(const row of [0,1]){
+    const u=i+rnd(),v=side*(across+2.05+row*3.55+rnd()*.85)
+    const x=edge?u:v,z=edge?v:u
+    if(Math.abs(x-riverX(z))<2.15)continue
+    boulder(patch(x,z),x,z,row?2.15+rnd()*1.95:1.04+rnd()*.96)
+   }
+  }
  }
- fence(trim,-5.85,-4.16,4,-.08);fence(trim,-5.9,-3.94,2,-1.5)
- fence(trim,1.45,-3.5,4,.05);fence(trim,5.65,-3.72,2,-1.51)
- fence(trim,-5.5,3.8,2,.26);fence(trim,3.85,3.4,2,-.25)
- for(const [x,z] of [[-5.6,3.9],[5.9,4.1],[5.87,-4],[-1.7,-4.5],[1.1,-3.9],[-6,1.2],[-2.3,6.2]])boulder(trim,x,z,.42+rnd()*.38)
- // Packed tracks through the snow
- for(const [x0,z0,x1,z1] of [[-7,2.35,-.5,.7],[-3.6,.1,-2.5,1.4],[.3,.6,4,0],[0,0,0,-6],[0,1,.4,7]]){
-  const n=Math.hypot(x1-x0,z1-z0)*4
+ for(const g of patches.values())bake(g)
+}
+function trail(g,points,w=1){
+ for(let k=1;k<points.length;k++){
+  const [x0,z0]=points[k-1],[x1,z1]=points[k],n=Math.ceil(Math.hypot(x1-x0,z1-z0)*3.4)
   for(let j=0;j<n;j++){
    const x=x0+(x1-x0)*j/n,z=z0+(z1-z0)*j/n
-   rock(base,pick([0xc6ddef,0xc9e1f0,0xd0e5f2]),x,-.046,z,.55+rnd()*.45,.066+rnd()*.015,.55+rnd()*.41)
-   if(j%2)rock(base,0xb7d3e7,x+rnd()-.5,.025,z+rnd()-.5,.11,.025,.069)
+   drift(g,pick([0xc6ddef,0xc9e1f0,0xd0e5f2]),x,z,w*(.48+rnd()*.29),.016+rnd()*.012,w*(.48+rnd()*.31))
+   if(j%2)drift(g,0xb7d3e7,x+rnd()-.5,z+rnd()-.5,.13,.049,.081)
   }
  }
- bake(base,false);bake(stream,false);bake(trim)
+}
+function gateLamp(scene,trim,x,z){
+ const post=group(trim,x,0,z)
+ box(post,bark,0,.62,0,.23,1.24,.23)
+ for(const y of [.21,1.07,1.57])box(post,0x3b4856,0,y,0,.43,.092,.43)
+ box(post,0xffb321,0,1.32,0,.31,.44,.31)
+ for(const a of [-1,1])for(const b of [-1,1])box(post,dark,a*.16,1.32,b*.16,.045,.44,.045)
+ cyl(post,snow,0,1.69,0,.38,.19,.26,4).rotation.y=pi/4
+ soft(scene,x,z,.91,.86,0xffad34,.45,.06)
+ glow(scene,x,1.32,z+.21,1.09,0xff9827,.68)
+}
+function supplies(trim,x,z,angle,sled){
+ const g=group(trim,x,0,z)
+ g.rotation.y=angle
+ for(const s of [-1,1]){
+  box(g,sled?0xd53726:bark,0,.118,s*.38,1.84,.18,.11)
+  if(sled)box(g,0xd53726,1.03,.238,s*.38,.41,.175,.11).rotation.z=.72
+  box(g,wood,s*.66,.24,0,.138,.12,1.08)
+ }
+ for(let j=-2;j<=2;j++)log(g,.02,.384,j*.218,1.66,.113)
+ for(let j=-1;j<=1;j++)log(g,-.04,.584,j*.22,1.53,.12)
+ for(const s of [-1,1])box(g,0xde922e,s*.51,.72,0,.079,.061,.65)
+ rock(g,snow,.02,.69,.045,.62,.09,.29)
+}
+export function landscape(scene){
+ snowfield(scene);river(scene)
+ const paths=group(scene),trim=group(scene)
+ trail(paths,[[riverX(bridgeZ)+1.55,bridgeZ],[-10,2.68],[-5.6,1.22],[-.4,.58]])
+ trail(paths,[[home.x+.45,home.z+1.72],[-5.1,.91],[-3.8,1.11]])
+ trail(paths,[[.4,.6],[4,1.02],[plots[0][0]-.37,plots[0][1]+1.7]])
+ trail(paths,[[0,-14],[-.16,-8],[.12,-4],[0,0],[0,7.4],[.25,14]],1.22)
+ for(const s of [-1,1]){
+  const [nx,nz]=plots[s<0?3:4],[sx,sz]=plots[s<0?1:2]
+  trail(paths,[[0,-9.38],[s*3.8,-10.4],[nx,nz+1.5]],.81)
+  trail(paths,[[0,10],[s*3.52,12.8],[sx,sz+1.7]],.86)
+  for(const a of [-1,1]){
+   const angle=s<0?pi:0
+   gateLamp(scene,trim,s*2.4,a*gateZ)
+   fence(trim,s*2.4,a*gateZ,3,angle-s*a*.055)
+   fence(trim,s*7.59,a*gateZ,4,angle+s*a*.07)
+   fence(trim,s*11.74,a*(gateZ-.35),3,a*pi/2)
+   boulder(trim,s*11.15,a*(gateZ-.67),.65+rnd()*.25)
+   boulder(trim,s*10.49,a*(gateZ-.55),.39+rnd()*.17)
+  }
+ }
+ supplies(trim,-4.44,-gateZ+.69,-.17,false)
+ supplies(trim,9.3,2.27,.47,true)
+ for(const [x,z] of [[-9.74,1.11],[-9.18,1.35],[4.9,-6.88],[4.18,-7.04],[-3.95,7.03],[8.19,6.96]])boulder(trim,x,z,.38+rnd()*.32)
+ bake(paths,false);bake(trim)
 }
 export function cabin(p,type=0){
  const g=group(p),wall=type===1?0xb26939:0xb86332

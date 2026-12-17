@@ -1,6 +1,52 @@
 import * as T from 'three'
 import {group,box,cyl,rock,bake,soft,log,cabin} from './art'
 const pi=Math.PI, snow=0xfffbef,bark=0x6a3624,oak=0xb56b39
+// All tools share the same grip, with the shaft along local +Y.
+const tools=[]
+function handTool(id){
+ if(tools[id])return tools[id].clone()
+ const g=group(null),gold=0xffb42b,iron=0x314866,ice=0xb8f7ff
+ const band=(y,r,h,c=gold)=>cyl(g,c,0,y,0,r,h,1,8)
+ const blade=(color,depth,points)=>{
+  const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))
+  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false})
+  const part=new T.Mesh(geo,new T.MeshLambertMaterial({color}))
+  part.position.z=-depth/2;g.add(part)
+ }
+ if(id===0){
+  band(.214,.052,1,0x834226)
+  box(g,0x41536a,.02,.58,0,.23,.235,.18,.03)
+  box(g,0x839bad,-.159,.59,0,.27,.278,.166,.025)
+  box(g,0xe0f6ff,-.3,.59,0,.075,.352,.177,.02)
+ }else if(id===1){
+  band(0,.073,.48,bark);band(-.22,.101,.11)
+  blade(0xc6782c,.12,[[-.145,.24],[-.145,1.08],[0,1.34],[.145,1.08],[.145,.24]])
+  blade(0xffcf72,.13,[[-.145,.24],[-.145,1.08],[0,1.34],[0,.24]])
+  box(g,0x8f4720,0,.23,0,.69,.14,.17,.04)
+  box(g,gold,0,.27,0,.65,.07,.18,.02)
+  box(g,0x28bbbe,0,.25,0,.142,.142,.21).rotation.z=pi/4
+ }else if(id===2){
+  band(.44,.064,2.12,0x9f4e22);band(-.56,.079,.15,iron)
+  for(const y of [-.19,.18,1.23,1.44])band(y,.083,.065)
+  blade(0xe53924,.081,[[0,1.42],[-.5,1.32],[-.37,1.26],[-.51,1.13],[0,1.24]])
+  band(1.33,.09,.16,0xd43319)
+  blade(0x517898,.135,[[0,1.4],[-.2,1.58],[0,2.04],[.2,1.58]])
+  blade(ice,.145,[[0,1.4],[-.2,1.58],[0,2.04]])
+ }else{
+  band(.45,.083,1.52,iron)
+  for(const y of [-.24,.22,.37,.79,1.22])band(y,.108,.079)
+  for(const s of [-1,1]){
+   const wing=(color,d,points)=>blade(color,d,points.map(([x,y])=>[s*x,y]))
+   wing(0x1b78a6,.17,[[0,.85],[.26,.82],[.51,.59],[.6,.83],[.6,1.23],[.49,1.43],[.27,1.17],[0,1.15]])
+   wing(ice,.18,[[.51,.59],[.65,.84],[.65,1.22],[.49,1.43],[.48,1.16],[.5,.91]])
+  }
+  box(g,iron,0,1,0,.285,.37,.22,.032)
+  box(g,0x58ecff,0,1,0,.204,.204,.24).rotation.z=pi/4
+  box(g,snow,0,1,0,.084,.084,.25).rotation.z=pi/4
+ }
+ tools[id]=bake(g)
+ return tools[id].clone()
+}
 export function lumberjack(scene,npc=false){
  const root=group(scene),turn=group(root),g=group(turn),body=group(g),legs=[],arms=[],load=[]
  const coat=npc?0x178bb5:0xe63220,hood=npc?0x27b9cc:0xff4527,boots=0x462b2b,trim=0xffba20
@@ -21,13 +67,11 @@ export function lumberjack(scene,npc=false){
   box(arm,0xffca49,0,-.271,.035,.25,.09,.276,.025)
   leg.rotation.x=0;legs.push(leg);arms.push(arm);bake(leg)
  }
- const ax=group(arms[0],-.02,-.38,.11)
- ax.rotation.x=1.28
- cyl(ax,0x834226,0,.214,0,.052,1,1,8)
- box(ax,0x41536a,.02,.58,0,.23,.235,.18,.03)
- box(ax,0x839bad,-.159,.59,0,.27,.278,.166,.025)
- box(ax,0xe0f6ff,-.3,.59,0,.075,.352,.177,.02)
  arms.forEach(a=>bake(a))
+ const hand=group(arms[0],-.02,-.38,.08),angle=new T.Euler(0,0,0,'YXZ'),armInverse=new T.Quaternion()
+ const gear=Array.from({length:npc?1:4},(_,id)=>handTool(id))
+ let held=0
+ hand.add(gear[held])
  box(body,trim,0,.962,.02,.812,.2,.679,.08)
  box(body,trim,.21,.773,.297,.17,.35,.102,.03).rotation.z=.19
  // Red hood, wool edging and pompom
@@ -46,14 +90,22 @@ export function lumberjack(scene,npc=false){
   const m=group(g);log(m,0,.545+j*.14,-.55-(j%2)*.09,1.13,.125);bake(m);load.push(m)
  }
  if(npc)turn.scale.setScalar(.8)
- return {root,turn,pose(t,moving,swing,count){
-  const walk=moving?Math.sin(t*14):0,chop=swing?Math.sin(pi*swing):0
+ return {root,turn,pose(t,moving,swing,count,weapon=0){
+  if(held!==weapon){hand.remove(gear[held]);held=weapon;hand.add(gear[held])}
+  const walk=moving?Math.sin(t*14):0,chop=Math.sin(pi*swing),arc=Math.sin(2*pi*swing)
+  const thrust=weapon===2,slash=weapon===1
+  const reach=thrust?chop**3:chop
   g.position.y=Math.abs(walk)*.083+.017*Math.sin(t*3.6)+.02
-  g.rotation.z=walk*.049;g.rotation.x=chop*.2
+  g.rotation.z=walk*.049;g.rotation.x=reach*.13
+  g.rotation.y=reach*(thrust?.37:.18)-(slash?.31:.14)*arc
   legs[0].rotation.x=.61*walk;legs[1].rotation.x=-.61*walk
-  arms[0].rotation.x=-.42-.4*walk-2.05*chop
-  arms[0].rotation.z=-.22-.48*chop
+  arms[0].rotation.x=-.49-.31*walk*(1-reach)-1.19*reach-(thrust?0:.31*arc)
+  arms[0].rotation.z=-.29+(thrust?.31*reach:-.32*arc)
   arms[1].rotation.x=-.21+.44*walk-.52*chop;arms[1].rotation.z=.155
+  // Keep the blade aimed in body space as the shoulder moves the hand.
+  const pitch=1.04+.09*walk*(1-chop)+(thrust?.42*reach:slash?.46*chop:.19*chop-.49*arc)
+  const yaw=-.93+(thrust?.77*reach:slash?.83*chop-.79*arc:1.02*chop)
+  hand.quaternion.setFromEuler(angle.set(pitch,yaw,0)).premultiply(armInverse.copy(arms[0].quaternion).invert())
   load.forEach((m,j)=>m.visible=j<count)
  }}
 }

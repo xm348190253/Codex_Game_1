@@ -1,0 +1,5 @@
+// Playable half-extents and landmarks in world units.
+export const mapX=23.6,mapZ=21.5,gateZ=7.5,spawnZ=20.6
+export const home={x:-6.2,z:-2.25}
+export const plots=[[6.2,-2.1],[-7.2,11.7],[7.28,11.88],[-6.88,-13.5],[7.02,-13.56]]
+export const bridgeZ=3.6
