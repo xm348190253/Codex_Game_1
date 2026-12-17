@@ -1,0 +1,113 @@
+import * as T from 'three'
+import {group,box,cyl,rock,bake,soft,log,cabin} from './art'
+const pi=Math.PI, snow=0xfffbef,bark=0x6a3624,oak=0xb56b39
+export function lumberjack(scene,npc=false){
+ const root=group(scene),turn=group(root),g=group(turn),body=group(g),legs=[],arms=[],load=[]
+ const coat=npc?0x178bb5:0xe63220,hood=npc?0x27b9cc:0xff4527,boots=0x462b2b,trim=0xffba20
+ soft(root,0,0,.68,.52,0x283b63,.54,.065)
+ box(body,coat,0,.65,0,.68,.74,.52,.19)
+ box(body,boots,0,.49,0,.69,.13,.51,.06)
+ box(body,trim,0,.49,.26,.16,.12,.03)
+ box(body,0x773727,0,.74,-.297,.65,.63,.32,.11)
+ box(body,0xb4682e,0,.8,-.42,.56,.4,.13,.05)
+ for(const a of [-1,1]){
+  box(body,0x914126,.23*a,.8,.19,.095,.36,.099,.03)
+  const leg=group(g,a*.18,.41,0),arm=group(g,a*.39,.87,.007)
+  box(leg,0x243451,0,-.17,0,.251,.35,.27,.07)
+  box(leg,boots,0,-.3,.041,.298,.23,.385,.064)
+  box(leg,0x995034,0,-.213,.023,.3,.076,.32,.024)
+  box(arm,coat,0,-.15,0,.265,.4,.34,.105)
+  box(arm,boots,0,-.38,.06,.244,.255,.268,.083)
+  box(arm,0xffca49,0,-.271,.035,.25,.09,.276,.025)
+  leg.rotation.x=0;legs.push(leg);arms.push(arm);bake(leg)
+ }
+ const ax=group(arms[0],-.02,-.38,.11)
+ ax.rotation.x=1.28
+ cyl(ax,0x834226,0,.214,0,.052,1,1,8)
+ box(ax,0x41536a,.02,.58,0,.23,.235,.18,.03)
+ box(ax,0x839bad,-.159,.59,0,.27,.278,.166,.025)
+ box(ax,0xe0f6ff,-.3,.59,0,.075,.352,.177,.02)
+ arms.forEach(a=>bake(a))
+ box(body,trim,0,.962,.02,.812,.2,.679,.08)
+ box(body,trim,.21,.773,.297,.17,.35,.102,.03).rotation.z=.19
+ // Red hood, wool edging and pompom
+ box(body,hood,0,1.381,-.036,1.035,.933,.931,.321)
+ box(body,snow,0,1.337,.246,.99,.766,.61,.244)
+ box(body,0xffbb82,0,1.32,.38,.798,.583,.48,.208)
+ for(const a of [-1,1]){
+  box(body,0x271e25,a*.165,1.352,.619,.072,.114,.046,.024)
+  box(body,0xef805a,a*.249,1.26,.601,.106,.055,.039,.019)
+ }
+ box(body,0x6b3021,0,1.58,.563,.69,.114,.14,.052)
+ box(body,coat,0,1.699,.229,1.035,.202,.775,.092)
+ rock(body,snow,0,1.932,-.08,.157,.147,.156)
+ bake(body)
+ for(let j=0;j<8;j++){
+  const m=group(g);log(m,0,.545+j*.14,-.55-(j%2)*.09,1.13,.125);bake(m);load.push(m)
+ }
+ if(npc)turn.scale.setScalar(.8)
+ return {root,turn,pose(t,moving,swing,count){
+  const walk=moving?Math.sin(t*14):0,chop=swing?Math.sin(pi*swing):0
+  g.position.y=Math.abs(walk)*.083+.017*Math.sin(t*3.6)+.02
+  g.rotation.z=walk*.049;g.rotation.x=chop*.2
+  legs[0].rotation.x=.61*walk;legs[1].rotation.x=-.61*walk
+  arms[0].rotation.x=-.42-.4*walk-2.05*chop
+  arms[0].rotation.z=-.22-.48*chop
+  arms[1].rotation.x=-.21+.44*walk-.52*chop;arms[1].rotation.z=.155
+  load.forEach((m,j)=>m.visible=j<count)
+ }}
+}
+export function construction(scene){
+ const root=group(scene),parts=group(root)
+ for(const a of [-1,1]){
+  for(const b of [-1,1]){
+   box(parts,bark,1.59*a,.36,1.29*b,.155,.68,.155)
+   box(parts,0xffbc2f,1.59*a,.59,1.29*b,.19,.175,.19)
+   box(parts,snow,1.59*a,.72,1.29*b,.188,.089,.188)
+  }
+  for(let j=0;j<7;j++)box(parts,0xffca28,(j-3)*.453,.087,1.29*a,.314,.053,.088)
+  for(let j=0;j<6;j++)box(parts,0xffca28,1.59*a,.087,(j-2.5)*.43,.086,.053,.29)
+ }
+ bake(parts)
+ soft(root,0,0,2.52,2.17,0xffc038,.45,.06)
+ const stack=[]
+ for(let j=0;j<6;j++){
+  const m=group(root);log(m,-.94,.16+Math.floor(j/2)*.24,.53-j%2*.29,1.4,.14);bake(m);stack.push(m)
+ }
+ return {root,stack}
+}
+export function building(p,id){
+ if(id===0||id===1||id===3){cabin(p,id);return}
+ const g=group(p)
+ if(id===2){
+  for(let i=-2;i<=2;i++)box(g,oak,i*.52,.16,0,.509,.26,2.4)
+  for(const a of [-1,1]){
+   const s=group(g,a*.598,1.12,0);s.rotation.z=-a*1.04
+   box(s,0xdb7023,0,0,0,2.4,.12,2.37)
+   box(s,snow,0,.092,-.16,2.21,.09,1.79,.04)
+   box(s,0xffbc45,0,0,1.15,2.52,.19,.26)
+   box(g,bark,.68*a,1.09,1.32,.094,2.94,.11).rotation.z=a*.54
+  }
+  box(g,bark,0,2.2,0,.135,.13,3.15)
+  box(g,0xffbc2b,0,1.73,1.34,.28,.4,.28)
+ }else{
+  for(const a of [-1,1])for(const b of [-1,1]){
+   box(g,bark,a*.86,1.35,b*.86,.24,2.7,.24)
+   box(g,oak,a*.86,1.36,0,.13,2.89,.17).rotation.x=b*.67
+   box(g,oak,0,1.36,b*.86,.17,2.89,.13).rotation.z=a*b*.67
+   box(g,bark,a*.85,3.22,b*.85,.14,1.37,.14)
+  }
+  box(g,oak,0,2.45,0,2.4,.25,2.4)
+  box(g,0xffba31,0,3.18,0,1.54,1.23,1.54)
+  for(const a of [-1,1]){
+   box(g,bark,0,3.14,a*.82,1.84,.12,.09)
+   box(g,bark,a*.82,3.14,0,.09,.12,1.84)
+  }
+  cyl(g,bark,0,4.19,0,1.92,.92,0,4).rotation.y=pi/4
+  cyl(g,snow,0,4.36,0,1.91,1,0,4).rotation.y=pi/4
+  box(g,oak,0,5,0,.078,1.39,.078)
+  box(g,0xf43f25,.48,5.35,0,.95,.52,.069)
+  if(id===5)p.scale.setScalar(1.12)
+ }
+ bake(g);soft(p,0,0,2.45,1.96)
+}

@@ -1,0 +1,258 @@
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+const pi=Math.PI
+let seed=9413
+export function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+const pick=a=>a[Math.floor(rnd()*a.length)]
+export function group(p,x=0,y=0,z=0){const g=new T.Group();p?.add(g);g.position.set(x,y,z);return g}
+const cache=new Map(),materials=new Map()
+const phong=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
+function mesh(p,geo,c,x,y,z,w=1,h=1,d=1){
+ if(!materials.has(c))materials.set(c,new T.MeshLambertMaterial({color:c,flatShading:true}))
+ const m=new T.Mesh(geo,materials.get(c));m.position.set(x,y,z);m.scale.set(w,h,d);p.add(m);m.castShadow=m.receiveShadow=true;return m
+}
+function cached(key,create){if(!cache.has(key))cache.set(key,create());return cache.get(key)}
+export function box(p,c,x,y,z,w,h,d,b=0){
+ const geo=b?cached([w,h,d,b].join(),()=>new RoundedBoxGeometry(w,h,d,1,b)):cached('cube',()=>new T.BoxGeometry())
+ return mesh(p,geo,c,x,y,z,...(b?[]:[w,h,d]))
+}
+export function rock(p,c,x,y,z,w,h=w,d=w,fine=0){
+ const o=mesh(p,cached('r'+fine,()=>new T.DodecahedronGeometry(1,fine)),c,x,y,z,w,h,d);o.rotation.y=rnd()*6;return o
+}
+export function cyl(p,c,x,y,z,r,h,t=1,n=10){
+ return mesh(p,cached('c'+t+','+n,()=>new T.CylinderGeometry(t,1,1,n)),c,x,y,z,r,h,r)
+}
+// Bake small colored parts into a single draw call per moving piece.
+export function bake(g,cast=true){
+ const verts=[],colors=[],v=new T.Vector3(),mat=new T.Matrix4()
+ g.updateWorldMatrix(true,true)
+ const inv=g.matrixWorld.clone().invert()
+ g.traverse(o=>{
+  if(!o.isMesh)return
+  const geo=o.geometry, pos=geo.attributes.position, idx=geo.index, c=o.material.color
+  mat.multiplyMatrices(inv,o.matrixWorld)
+  for(let i=0;i<(idx?idx.count:pos.count);i++){
+   v.fromBufferAttribute(pos,idx?idx.getX(i):i).applyMatrix4(mat)
+   verts.push(v.x,v.y,v.z);colors.push(c.r,c.g,c.b)
+  }
+ })
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.computeVertexNormals()
+ const m=new T.Mesh(geo,phong);m.castShadow=cast;m.receiveShadow=true;g.clear();g.add(m);return m
+}
+export function soft(p,x,z,r,d=r,color=0x436293,alpha=.36,y=.019){
+ if(!cache.has('fade')){
+  const cv=document.createElement('canvas');cv.width=cv.height=96
+  const ctx=cv.getContext('2d'),gr=ctx.createRadialGradient(48,48,1,48,48,48)
+  gr.addColorStop(0,'white');gr.addColorStop(.44,'#ffffff90');gr.addColorStop(1,'#ffffff00');ctx.fillStyle=gr;ctx.fillRect(0,0,96,96)
+  cache.set('fade',new T.CanvasTexture(cv))
+ }
+ const m=new T.Mesh(cached('plane',()=>new T.PlaneGeometry(2,2)),cached('fade'+color+','+alpha,()=>new T.MeshBasicMaterial({map:cache.get('fade'),color,transparent:true,opacity:alpha,depthWrite:false})))
+ m.rotation.x=-pi/2;m.position.set(x,y,z);m.scale.set(r,d,1);p.add(m);return m
+}
+function glow(p,x,y,z,size,color,opacity){
+ const material=cached('glow'+color+','+opacity,()=>new T.SpriteMaterial({
+  map:cache.get('fade'),color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false
+ }))
+ const light=new T.Sprite(material);light.scale.setScalar(size);light.position.set(x,y,z);p.add(light)
+ return light
+}
+const snow=0xf4fbff,wood=0x9e5030,dark=0x632f21,bark=0x723a29,cut=0xffbd66,stone=[0x7189a6,0x697e98,0x8296a9,0x889fb4]
+export function log(p,x,y,z,len,rad,axis='x'){
+ const g=group(p,x,y,z);g.rotation[axis==='x'?'z':'x']=pi/2
+ cyl(g,bark,0,0,0,rad,len)
+ for(const a of [-1,1]){
+  cyl(g,cut,0,a*len/2,0,rad*.83,.016)
+  cyl(g,0xc57739,0,a*(len/2+.01),0,rad*.43,.018)
+ }
+ return g
+}
+function pineLayer(p,y,r,h,color,snowCap){
+ const rings=[],N=16,phase=rnd()
+ for(const [ri,yi] of [[.01,.05],[.84,0],[1,.10],[.88,.23],[.46,.65],[.12,.96],[.005,1]]){
+  const line=[]
+  for(let j=0;j<N;j++){
+   const a=j*2*pi/N+phase,tip=(j%2),w=r*ri*(tip?1:.83)
+   line.push([Math.cos(a)*w,y+h*(yi+(tip?-.052:.045)*ri+(rnd()-.5)*ri*.09),Math.sin(a)*w])
+  }
+  rings.push(line)
+ }
+ const pts=[]
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){
+  const a=rings[i],b=rings[i+1],k=(j+1)%N
+  pts.push(...a[j],...b[j],...a[k],...a[k],...b[j],...b[k])
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ mesh(p,geo,color,0,0,0)
+ if(snowCap)pineLayer(p,y+h*.17,r*.98,h*.92,pick([snow,0xe7f6fc,0xfafcff]),false)
+}
+const pines=[]
+export function pine(p,x,z,size,variant){
+ const g=group(p,x,0,z)
+ if(!pines[variant]){
+  cyl(g,bark,0,.56,0,.19,1.15,.72,8)
+  const palette=[[0x07524e,0x0b6960,0x158075],[0x113f4b,0x125461,0x17686a],[0x13564a,0x19765c,0x229375]][variant%3]
+  for(let j=0;j<3;j++)pineLayer(g,.61+j*.68,1.06-j*.19,1.55-j*.06,palette[j],true)
+  pines[variant]=bake(g)
+ }else g.add(pines[variant].clone())
+ g.rotation.y=rnd()*6;g.scale.setScalar(size)
+ return g
+}
+export function boulder(p,x,z,s){
+ const c=pick(stone);rock(p,c,x,.24*s,z,s,.72*s,s*.79)
+ rock(p,snow,x,.64*s,z,.91*s,.43*s,s*.75)
+}
+export function fence(p,x,z,n,angle=0){
+ const g=group(p,x,0,z);g.rotation.y=angle
+ for(let i=0;i<=n;i++){
+  const a=i*1.04
+  box(g,bark,a,.43,0,.16,.88,.16)
+  box(g,snow,a,.89,0,.22,.12,.22,.035)
+  if(i<n){
+   for(const y of [.27,.63])box(g,wood,a+.52,y,-.05,1.05,.14,.1)
+   box(g,snow,a+.52,.728,-.05,.97,.075,.14)
+  }
+ }
+}
+export function riverX(z){return -8.4+Math.sin(z*.63)*.74-Math.cos(z*.37)*.42}
+export function landscape(scene){
+ const base=group(scene),trim=group(scene)
+ box(base,0xdbeef9,0,-.17,0,100,.34,100)
+ const stream=group(scene)
+ for(let i=-32;i<32;i+=.5){
+  const x=riverX(i)
+  box(stream,pick([0x69c9e4,0x64c5e2,0x77cfea]),x,.008,i,2.18,.016,.501)
+  if(rnd()>.3)box(stream,0xb7efff,x+rnd()*1.5-.75,.018,i,.12+rnd()*.45,.01,.035)
+  for(const s of [-1,1]){
+   rock(base,0x9ad5e9,x+s*1.16,.055,i,.34,.14,.48)
+   rock(base,snow,x+s*1.33,.1,i,.47,.22,.53)
+   if(rnd()<.24)boulder(trim,x+s*1.6,i,.27+rnd()*.5)
+  }
+ }
+ for(let j=0;j<13;j++)box(trim, j%3===0?0xb67240:0xa56037,riverX(2.3)+j*.245-1.47,.19,2.3,.23,.17,1.9)
+ for(const s of [-1,1])fence(trim,riverX(2.3)-1.56,2.3+s*.92,3)
+ for(let j=0;j<420;j++){
+  const x=rnd()*34-17,z=rnd()*30-15
+  if(Math.abs(x-riverX(z))<1.55)continue
+  const d=Math.hypot(x,z)
+  if(d>7&&rnd()<.23)boulder(trim,x,z,.27+rnd()*.64)
+  else if(d>4&&rnd()<.22){
+   for(let i=-1;i<=1;i++)box(trim,pick([0xb07b49,0xe1ab5b,0x996735]),x+i*.085,.11,z,.043,.23+rnd()*.18,.04).rotation.z=-i*.37
+   rock(trim,snow,x,.035,z,.22,.09,.23)
+  }else{
+   const s=.05+rnd()*.23
+   rock(base,pick([0xf1faff,0xeaf8ff,0xc6e0f1]),x,-.008,z,s*1.35,.026+s*.13,s)
+  }
+ }
+ for(let j=0;j<155;j++){
+  const a=j*2.4,r=14+rnd()*5,x=Math.cos(a)*r,z=Math.sin(a)*r
+  boulder(trim,x,z,1.2+rnd()*2)
+ }
+ fence(trim,-5.85,-4.16,4,-.08);fence(trim,-5.9,-3.94,2,-1.5)
+ fence(trim,1.45,-3.5,4,.05);fence(trim,5.65,-3.72,2,-1.51)
+ fence(trim,-5.5,3.8,2,.26);fence(trim,3.85,3.4,2,-.25)
+ for(const [x,z] of [[-5.6,3.9],[5.9,4.1],[5.87,-4],[-1.7,-4.5],[1.1,-3.9],[-6,1.2],[-2.3,6.2]])boulder(trim,x,z,.42+rnd()*.38)
+ // Packed tracks through the snow
+ for(const [x0,z0,x1,z1] of [[-7,2.35,-.5,.7],[-3.6,.1,-2.5,1.4],[.3,.6,4,0],[0,0,0,-6],[0,1,.4,7]]){
+  const n=Math.hypot(x1-x0,z1-z0)*4
+  for(let j=0;j<n;j++){
+   const x=x0+(x1-x0)*j/n,z=z0+(z1-z0)*j/n
+   rock(base,pick([0xc6ddef,0xc9e1f0,0xd0e5f2]),x,-.046,z,.55+rnd()*.45,.066+rnd()*.015,.55+rnd()*.41)
+   if(j%2)rock(base,0xb7d3e7,x+rnd()-.5,.025,z+rnd()-.5,.11,.025,.069)
+  }
+ }
+ bake(base,false);bake(stream,false);bake(trim)
+}
+export function cabin(p,type=0){
+ const g=group(p),wall=type===1?0xb26939:0xb86332
+ box(g,dark,0,.13,0,3.36,.26,2.67)
+ for(let j=0;j<6;j++){
+  const y=.34+j*.247
+  box(g,j%2?wood:wall,0,y,0,3.06,.244,2.37)
+  for(const a of [-1,1]){
+   box(g,bark,a*1.43,y,0,.25,.245,2.55)
+   cyl(g,0xec9c50,a*1.43,y,1.29,.115,.035,1,8).rotation.x=pi/2
+  }
+ }
+ for(let j=0;j<7;j++)box(g,wood,0,1.84+j*.16,0,3.06-j*.42,.17,2.37)
+ for(const a of [-1,1]){
+  const slope=group(g,a*.934,2.21,0);slope.rotation.z=-a*.593
+  box(slope,dark,0,0,0,2.39,.22,3.16)
+  box(slope,0x995033,0,0,1.59,2.41,.19,.11)
+  box(slope,snow,0,.19,0,2.49,.28,3.34,.13)
+  for(let j=0;j<9;j++)rock(slope,snow,a*1.14,.13,-1.43+.36*j,.15,.12+rnd()*.1,.24)
+  for(let j=0;j<6;j++)rock(slope,snow,-1+j*.4,.18,1.59,.28,.12+rnd()*.11,.13)
+  const w=group(g,a*.955,1,1.23)
+  box(w,dark,0,0,0,.67,.79,.14)
+  box(w,0xffd25b,0,.03,.085,.53,.58,.07)
+  box(w,bark,0,.02,.14,.055,.65,.04);box(w,bark,0,.02,.14,.57,.052,.04)
+  box(w,snow,0,-.36,.09,.79,.105,.26,.04)
+ }
+ box(g,dark,0,.94,1.28,.99,1.49,.18)
+ for(let i=-2;i<=2;i++)box(g,0xd47b36,i*.145,.9,1.39,.134,1.29,.09)
+ for(const y of [.48,1.29])box(g,bark,0,y,1.46,.79,.1,.06)
+ rock(g,0xffbe40,.23,.88,1.5,.064)
+ for(let i=0;i<2;i++)box(g,wood,0,.16-.085*i,1.6+.26*i,1.21+.25*i,.19,.33)
+ cyl(g,bark,0,2.08,1.22,.32,.14,1,12).rotation.x=pi/2
+ cyl(g,0xffcb45,0,2.08,1.31,.235,.06,1,12).rotation.x=pi/2
+ box(g,dark,0,2.08,1.36,.055,.5,.04);box(g,dark,0,2.08,1.36,.5,.055,.04)
+ for(let j=0;j<6;j++)box(g,j%2?0x8d4a37:0xa0553a,-.97,2.22+j*.19,-.49,.47,.19,.48)
+ box(g,dark,-.97,3.32,-.49,.58,.19,.59)
+ box(g,snow,-.97,3.43,-.49,.61,.1,.6,.04)
+ box(g,0x383341,-.97,3.49,-.49,.36,.02,.35)
+ for(let i=0;i<3;i++)log(g,-1.43+i*.31,.17,1.69,.72,.159,'z')
+ for(let i=0;i<2;i++)log(g,-1.27+i*.31,.44,1.69,.72,.161,'z')
+ if(type===1){
+  for(let j=0;j<3;j++)log(g,1.7,.18+j*.32,1.48-j*.09,1.35,.18)
+  cyl(g,0x94acb7,1,1.61,1.68,.42,.1,1,20).rotation.x=pi/2
+  for(let j=0;j<12;j++)box(g,0xb4cbd1,1+Math.sin(j*pi/6)*.41,1.61+Math.cos(j*pi/6)*.41,1.68,.14,.14,.08).rotation.z=.32-j*pi/6
+  rock(g,dark,1,1.61,1.75,.12)
+ }
+ bake(g);soft(p,0,.25,2.94,2.25)
+ for(const a of [-1,1]){
+  soft(p,a,1.54,.84,.7,0xffad34,.48,.06)
+  glow(p,a*.955,1.09,1.49,1.48,0xff9827,.61)
+ }
+ glow(p,0,2.14,1.42,1.06,0xffab44,.58)
+}
+export function firepit(p){
+ const g=group(p)
+ cyl(g,0x673e31,0,.074,0,1.04,.14,1,16)
+ for(let j=0;j<13;j++){
+  const a=j*2*pi/13
+  rock(g,pick(stone),Math.sin(a)*.97,.16,Math.cos(a)*.97,.29,.22+rnd()*.065,.26)
+ }
+ for(let j=0;j<3;j++){
+  const layer=group(g,0,.24+j*.15,0);layer.rotation.y=j*1.5+.3
+  for(const a of [-1,1])log(layer,0,0,a*.33,1.44,.144)
+ }
+ bake(g);soft(p,0,0,2.7,2.7,0xff9f39,.84,.05)
+ const flames=[]
+ const halo=glow(p,0,1.18,.46,3.15,0xff750c,.5)
+ glow(p,0,1.02,.64,1.52,0xffb31b,.66)
+ for(let j=0;j<12;j++){
+  const a=j*2.39,r=j%3*.195
+  const geo=new T.SphereGeometry(1,7,6)
+  const v=geo.attributes.position
+  for(let k=0;k<v.count;k++){
+   const y=v.getY(k),s=.82-.68*y
+   v.setXYZ(k,v.getX(k)*s+.33*y*y,y,v.getZ(k)*s)
+  }
+  const m=mesh(p,geo,0xff9321,Math.sin(a)*r,.77,Math.cos(a)*r,.34,.55,.35)
+  m.material=new T.MeshBasicMaterial({color:[0xff5b09,0xff9811,0xffd321][j%3]})
+  m.castShadow=false;flames.push(m)
+ }
+ for(let j=0;j<3;j++){
+  const m=flames[j+3].clone();m.position.z=.44;m.position.x=(j-1)*.243
+  m.material=new T.MeshBasicMaterial({color:0xfff7a3});p.add(m);flames.push(m)
+ }
+ const light=new T.PointLight(0xff7b13,6,4);light.position.y=1.3;p.add(light)
+ return t=>{
+  flames.forEach((m,i)=>{const h=(i>=12?.38:.86-(i%3)*.2)+.131*Math.sin(t*8+i*2)
+   m.scale.set(i>=12?.16:.294,h,.26);m.position.y=.59+h*.79;m.rotation.z=Math.sin(t*5+i)*.27})
+  halo.material.opacity=.46+Math.sin(t*6)*.065
+  light.intensity=6+Math.sin(t*7)
+ }
+}
