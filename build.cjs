@@ -1,9 +1,11 @@
-const fs = require('node:fs')
-const js = require('esbuild').buildSync({
-  entryPoints:['game.js'], bundle:true, write:false, minify:true, format:'iife', target:'es2020'
-}).outputFiles[0].text
-const html = fs.readFileSync('layout.html','utf8')
+const fs=require('node:fs'),esbuild=require('esbuild')
+const options={absWorkingDir:__dirname,entryPoints:['game.js'],bundle:true,write:false,minify:true,format:'iife',target:'es2020'}
+function page(result){
+ const js=result.outputFiles[0].text
+ return fs.readFileSync('layout.html','utf8')
   .replace('/*STYLE*/',()=>fs.readFileSync('style.css','utf8'))
   .replace('/*GAME*/',()=>js.replace(/<\/script/gi,'<\\/script'))
-  .replace('THREE_LICENSE', fs.readFileSync('node_modules/three/LICENSE','utf8'))
-fs.writeFileSync('index.html',html)
+  .replace('THREE_LICENSE',()=>fs.readFileSync('node_modules/three/LICENSE','utf8'))
+}
+module.exports={options,page}
+if(require.main===module)fs.writeFileSync('index.html',page(esbuild.buildSync(options)))

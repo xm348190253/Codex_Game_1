@@ -79,6 +79,7 @@ async function test(){
  for(const raw of ['{','null','42','[]','{"__proto__":{"stage":2}}',
    '{"stage":99}','{"weapon":10}','{"hp":-1}','{"siege":{"gate":[1]}}',
    '{"weapon":1,"held":2}','{"kit":1}','{"carrying":0}','{"rescueWave":-1}','{"siege":{"talent":6}}',
+   '{"reserve":4}','{"reserve":-1}','{"reserve":1.5}','{"talentDue":1}',
    '{"lowFire":101}','{"finishNight":-1}','{"rescueNight":"bad"}','{"saved":-1}',
    '{"repairedWave":-1}','{"result":0.5}','{"siege":{"prepDuration":"oops"}}','{"siege":{"prepDuration":80}}',
    '{"siege":{"shots":[{"tower":0,"target":0,"t":0,"damage":10}]}}',

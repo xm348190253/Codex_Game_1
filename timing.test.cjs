@@ -68,6 +68,18 @@ for(let wave=1;wave<=12;wave++)for(let west=0;west<4;west++)for(let east=0;east<
 assert.equal(runs,3072)
 console.log(runs,'sieges OK · identical results for 768 configurations at 15/30/60/120 Hz')
 
+// Equidistant bears: keep spawn order, but don't waste the second arrow
+// if the first arrow already accounts for all the target's remaining HP.
+for(const hp of [9,10]){
+ const s=newSiege()
+ s.towers=[1,1]
+ startWave(s)
+ for(const b of s.enemies){b.delay=0;b.distance=10}
+ s.enemies[0].hp=hp
+ tick(s,dt,noop)
+ assert.deepEqual(s.shots.map(shot=>shot.target),hp===9?[0,1]:[0,0])
+}
+
 {
  const s=newSiege()
  startWave(s)

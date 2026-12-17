@@ -40,6 +40,11 @@ export const tasks=[
 ]
 export const upgrades=[['axe','伐木技巧','每次多收 1 根木材',12],['bag','背包','容量增加 6 根木材',9],['boot','雪地靴','移动速度提升 20%',8]]
 export const repairGold=20
+// Workers can stock one regular repair. It uses the same nightly allowance
+// as carried wood and cannot be spent on upgrades or construction.
+export const reserveSize=3
+export const stocked=p=>p.reserve===reserveSize
+export const canMend=p=>costs(p.siege)[3]!=null&&(stocked(p)||p.wood>=3)
 export function weaponLock(p){
  if(p.weapon===1&&p.stage<3)return '需建成工匠小屋'
  if(p.weapon===2&&p.siege.wave<4)return '需守住第 3 波'
@@ -56,6 +61,11 @@ export const canHireRepair=p=>p.stage>=3&&p.gold>=repairGold&&p.repairedWave!==p
 export function buyDefense(p,i){
  const s=p.siege
  if(s.failed||!Number.isInteger(i)||i<0||i>5)return false
+ if(i===3&&stocked(p)){
+  if(!fortify(s,i,{wood:p.reserve}))return false
+  p.reserve=0
+  return true
+ }
  if(i<4)return !defenseLock(p,i)&&fortify(s,i,p)
  if(i===5){
   if(!p.kit||!ready(s))return false
@@ -67,7 +77,7 @@ export function buyDefense(p,i){
  return true
 }
 export function affordable(p){
- return costs(p.siege).some((n,i)=>n!=null&&n<=p.wood&&!defenseLock(p,i))||canHireRepair(p)||!!p.kit&&ready(p.siege)
+ return costs(p.siege).some((n,i)=>n!=null&&(n<=p.wood||i===3&&stocked(p))&&!defenseLock(p,i))||canHireRepair(p)||!!p.kit&&ready(p.siege)
 }
 export function dayPhase(s){
  if(s.active||s.failed)return {id:'night',name:'夜晚',progress:1}

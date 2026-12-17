@@ -59,7 +59,7 @@ function valid(data){
   fields(data,['axe','bag','boot','weapon'],level)&&fields(data,['hp'],n=>integer(n,100))&&
   fields(data,['gold','total','feasts','result','repairedWave','saved','finishNight','rescueNight','rescueWave'],n=>integer(n))&&
   fields(data,['held'],n=>integer(n,data.weapon??0))&&fields(data,['lowFire'],n=>integer(n,100))&&
-  fields(data,['kit','carrying'],bool)&&
+  fields(data,['kit','carrying','talentDue'],bool)&&fields(data,['reserve'],level)&&
   fields(data,['wood'],n=>integer(n,10+6*(data.bag??0)))&&
   fields(data,['paid'],n=>integer(n,siteCost[stage]-1))&&
   fields(data,['muted','started','firstChoice'],bool)&&

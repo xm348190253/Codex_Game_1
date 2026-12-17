@@ -107,9 +107,11 @@ export function damage(s,b,n,emit){
  if(!b.hp){interrupt(s,b,emit);s.kills++;s.stats.kills++;emit('repel',b)}
 }
 export function drum(s,emit){
- if(!s.active||s.drum>0||!incoming(s).length)return false
+ if(!s.active||s.drum>0)return false
+ const bears=incoming(s)
+ if(!bears.length)return false
  s.drum=s.talent===2?9:12;s.stats.drums++
- for(const b of incoming(s)){
+ for(const b of bears){
   interrupt(s,b,emit)
   damage(s,b,15,emit)
   b.stun=2;b.distance=Math.min(spawnZ,b.distance+3.1);b.windup=0;b.target='';b.hit=0
@@ -124,6 +126,18 @@ function finish(s,lost,emit){
  const gold=8+Math.min(20,2*s.wave)
  s.wave++;s.wait=s.prepDuration=prepTime(s.wave);s.drum=0
  emit('clear',null,gold)
+}
+// Keep the first enemy on equal distance. The second tower must also account
+// for the first tower's new shot, so resolve pending damage at selection time.
+function towerTarget(s){
+ let target=null
+ for(const b of s.enemies){
+  if(!b.hp||b.delay>0||b.distance>13.6||(target&&b.distance>=target.distance))continue
+  let pending=0
+  for(const shot of s.shots)if(shot.target===b.id)pending+=shot.damage
+  if(b.hp>pending)target=b
+ }
+ return target
 }
 export function tick(s,dt,emit,player=null){
  if(s.failed)return
@@ -144,15 +158,17 @@ export function tick(s,dt,emit,player=null){
   const i=b.side<0?0:1,wall=s.gate[i]>0&&!b.insideGate
   let target='player'
   let impact=false
-  if(canReach(b,player,2.05,s)){
+  if(player&&canReach(b,player,2.05,s)){
    interrupt(s,b,emit)
    b.facing=Math.atan2(player.x-b.x,player.z-bearZ(b))
   }else{
    const limit=attackLimit(b,wall)
-   // Bears in one lane queue behind each other.
+   // Spawn IDs are array indices, including after a save is restored.
+   // Only earlier bears in this lane can block the current one.
    let stop=limit
-   for(const other of s.enemies){
-    if(other.hp&&other.side===b.side&&other.x===b.x&&other.id<b.id)stop=Math.max(stop,other.distance+1.84)
+   for(let j=0;j<b.id;j++){
+    const other=s.enemies[j]
+    if(other.hp&&other.side===b.side&&other.x===b.x)stop=Math.max(stop,other.distance+1.84)
    }
    if(b.ram&&!b.rushed&&stop===limit&&b.distance<=limit+3.2){
     if(b.target!=='rush'){b.target='rush';b.rush=0;b.windup=0;emit('rush',b)}
@@ -196,8 +212,7 @@ export function tick(s,dt,emit,player=null){
   if(!level)continue
   s.cool[i]=Math.max(0,s.cool[i]-dt)
   if(s.cool[i]>0)continue
-  const target=incoming(s).filter(b=>b.distance<=13.6&&b.hp>s.shots.reduce((n,a)=>n+(a.target===b.id?a.damage:0),0))
-    .sort((a,b)=>a.distance-b.distance)[0]
+  const target=towerTarget(s)
   if(target){
    s.cool[i]=1.18-level*.075
    s.shots.push({tower:i,target:target.id,damage:towerDamage(level),t:0})

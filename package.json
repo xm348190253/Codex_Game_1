@@ -1,8 +1,19 @@
 {
+  "version": "1.0.0",
   "private": true,
+  "imports": {
+    "#graphics": "./graphics.js",
+    "#device": "./device.js"
+  },
   "scripts": {
     "build": "node build.cjs",
-    "test": "node storage.test.cjs && node timing.test.cjs && node balance.test.cjs && node test.cjs 5 && node test.cjs 15 && node test.cjs 30 && node test.cjs 60 && node test.cjs 120"
+    "dev": "node dev.cjs",
+    "bench": "node bench.cjs",
+    "test": "node check.cjs",
+    "test:watch": "node dev.cjs --tests-only",
+    "test:quick": "node test.cjs 30",
+    "test:scene": "node test.cjs 30 --scene",
+    "test:release": "node check.cjs && node test.cjs all --scene && node build.cjs"
   },
   "dependencies": {
     "esbuild": "^0.25.10",

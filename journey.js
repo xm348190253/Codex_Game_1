@@ -17,6 +17,7 @@ export function nextEnemy(s){
 // Each hint and the action behind it come from the same decision.
 export function firstNight(p){
  const {wood,weapon,stage,siege:s}=p
+ if(p.carrying&&!s.active)return ['护送旅人','点击返回篝火','rescue']
  if(s.active){
   const next=nextEnemy(s)
   const side=next?.side>0?'南侧':'北侧'
@@ -83,4 +84,23 @@ export function gateLabel(s,side){
  const gate=s.gate[side<0?0:1]
  const status=s.wall?(gate?gate+'/'+wallMax(s):'已破'):'未设防'
  return {rush,label:'<span>'+(side<0?'北门 ↑':'南门 ↓')+'<small>'+status+'</small></span><b>'+(rush?'冲撞':n?n+' 只':'安全')+'</b>'}
+}
+
+// Derive medals from saved milestones so returning players keep their progress.
+export function medalPanel(p,action){
+ const nights=p.siege.wave-1,travellers=Math.max(0,p.saved-(p.finishNight?3:0))
+ const medals=[
+  ['dawn','初夜火光','守住第一夜',nights>=1],
+  ['wood','百木成村','采集 100 木',p.total>=100],
+  ['sled','西桥向导','护送 1 名旅人',travellers>=1],
+  ['tower','雪原灯火','点亮灯塔',p.stage===5],
+  ['crest','平安归来','接应救援队',!!p.finishNight],
+  ['shield','十夜守望','守过第 10 夜',nights>=10]
+ ]
+ const n=medals.filter(m=>m[3]).length
+ return '<h2>营地勋章</h2><p class="forecast">已点亮 '+n+' / '+medals.length+'　·　西桥救援 '+travellers+' 人</p>'+
+  '<div class="medalGrid">'+medals.map(([id,title,goal,earned])=>
+   '<div class="'+(earned?'earned':'locked')+'">'+icon(id)+'<strong>'+title+'</strong><small>'+(earned?'✓ 已获得':goal)+'</small></div>').join('')+'</div>'+
+  '<p>已守住 '+nights+' 夜　·　击退 '+p.siege.kills+' 只熊<br>累计采集 '+p.total+' 木　·　庆典 '+p.feasts+' 次</p>'+
+  action('pause','返回暂停','secondary')+action('back','继续游戏')
 }

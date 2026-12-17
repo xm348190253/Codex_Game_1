@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {mapX,mapZ,gateZ,home,plots,bridgeZ} from './world'
+import {mapX,mapZ,gateZ,home,plots,bridgeZ,riverX} from './world'
+export {riverX}
 import {lamplight} from './daylight'
 const pi=Math.PI
 let seed=9413
@@ -120,7 +121,6 @@ export function fence(p,x,z,n,angle=0){
   }
  }
 }
-export function riverX(z){return -16.8+Math.sin(z*.38)*1.27-Math.cos(z*.23)*.71}
 function river(scene){
  const streams=Array.from({length:10},()=>group(scene)),bridge=group(scene),bx=riverX(bridgeZ)
  for(let i=-40;i<40;i+=.5){

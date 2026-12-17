@@ -254,3 +254,30 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
  .outpost:not([hidden]){padding:3px 7px}
  #toast{top:auto;bottom:calc(var(--bottom) + 68px);max-width:49vw}
 }
+.stockpile{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#b1f5d9}
+.stockpile svg{font-size:26px}
+#mend:not([hidden]){position:absolute;display:flex;align-items:center;gap:3px;padding:7px 10px 7px 6px;right:calc(var(--gap) + 99px);bottom:calc(var(--bottom) + 124px);border-radius:15px;background:linear-gradient(#258675,#135562);font-size:14px}
+#mend svg{font-size:34px}
+#mend small{display:block;font-size:11px;color:#e8ffe6}
+.pauseFoot{margin:12px 0 0;padding:12px 5px 0;border-top:1px solid #b2d2ed40;display:flex;align-items:center;justify-content:space-between;color:#bed8ef;font-size:13px}
+.pauseFoot small{font-size:12px}
+.medalGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+.medalGrid>div{border-radius:15px;padding:12px 0;background:#183350;display:grid;justify-items:center;gap:4px;border:1px solid #96bbe52e;font-size:14px}
+.medalGrid .earned{background:linear-gradient(#546075,#36425a);border-color:#f9c755aa;color:#ffde7f}
+.medalGrid svg{font-size:54px;filter:drop-shadow(0 3px 1px #0b253e80)}
+.medalGrid .locked svg{filter:grayscale(1);opacity:.55}
+.medalGrid small{font-size:11px;color:#c4e0f4}
+.medalGrid .earned small{color:#fff0c4}
+@media(max-width:780px),(max-height:540px){
+ #mend:not([hidden]){right:calc(var(--gap) + 75px);bottom:calc(var(--bottom) + 88px);font-size:12px;padding:5px 8px}
+ #mend svg{font-size:28px}
+}
+@media(max-width:575px){
+ #mend:not([hidden]){bottom:calc(var(--bottom) + 154px)}
+ #toast{bottom:calc(var(--bottom) + 225px);max-width:85vw;margin-left:0}
+}
+@media(max-width:375px){
+ .pause .action,.medals .action{font-size:14px;padding:9px 12px}
+ .medalGrid{gap:5px}
+ .medalGrid>div{font-size:13px}
+}

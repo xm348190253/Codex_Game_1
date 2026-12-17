@@ -1,5 +1,4 @@
-import {bridgeZ} from './world'
-import {riverX} from './art'
+import {bridgeZ,riverX} from './world'
 
 export const sledPoint={x:-18.67,z:4.25}
 export const refuge={x:-2,z:1.6}

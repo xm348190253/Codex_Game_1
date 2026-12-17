@@ -1,17 +1,14 @@
-import * as T from 'three'
-import {group,log,cyl,rock,soft,bake,pine,landscape,firepit,rnd,riverX} from './art'
-import {lumberjack,construction,building} from './actors'
+import {createGraphics} from '#graphics'
+import {treeLayout} from './tree-layout'
+import {createNavigation} from './navigation'
 import {icon} from './icons'
 import {restoreSiege,fronts,count,towerDamage,towerAt,gateZ,wallMax,bearZ,incoming,costs,startWave,retry,drum,tick,canReach,ready,repairsLeft,ramNotice} from './siege'
-import {guardScene} from './guards'
-import {mapX,mapZ,home,plots,bridgeZ} from './world'
+import {mapX,mapZ,home,riverX,bridgeZ} from './world'
 import {fixedClock} from './clock'
 import {openStorage} from './storage'
-import {createDaylight} from './daylight'
-import {firstNight,nextEnemy,choicePanel,reportPanel,talentPanel,gateLabel} from './journey'
-import {tasks,upgrades,weapons,weaponLock,defenseLock,affordable,buyDefense,canHireRepair,repairGold,dayPhase,strike,talents,wield} from './progression'
+import {firstNight,nextEnemy,choicePanel,reportPanel,talentPanel,gateLabel,medalPanel} from './journey'
+import {tasks,upgrades,weapons,weaponLock,defenseLock,affordable,buyDefense,canMend,reserveSize,stocked,canHireRepair,repairGold,dayPhase,strike,talents,wield} from './progression'
 import {signal,completeNight,rescueOpen,rescueETA,sledPoint,refuge,hauling,pathOverBridge,collect} from './rescue'
-import {expeditionScene,strikeScene} from './expedition-art'
 const $=id=>document.getElementById(id),clamp=(a,min,max)=>Math.max(min,Math.min(a,max))
 const storage='cedar-camp-v1'
 const maxHp=100,healRate=20
@@ -22,7 +19,7 @@ const store=openStorage(storage,(type,backup)=>{
  if(uiReady&&storageIssue)show('storage')
 })
 const state={stage:0,paid:0,wood:0,gold:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0,hp:maxHp,weapon:0,resting:null}
-Object.assign(state,{lowFire:100,saved:0,rescueWave:0,rescueNight:0,finishNight:0,carrying:false,kit:false},store.data)
+Object.assign(state,{lowFire:100,reserve:0,saved:0,rescueWave:0,rescueNight:0,finishNight:0,carrying:false,kit:false},store.data)
 const siege=state.siege=restoreSiege(state.siege)
 signal(state)
 state.lowFire=Math.min(state.lowFire,siege.fire)
@@ -30,6 +27,7 @@ if(!rescueOpen(state))state.carrying=false
 state.started??=!!(state.total||state.stage||state.resting!=null||siege.active||siege.wave>1||siege.wait<60)
 state.firstChoice??=!!(state.stage||state.weapon||siege.towers.some(Boolean)||siege.wave>1)
 if(!Number.isSafeInteger(state.result)||state.result<1||siege.active||siege.failed)state.result=0
+state.talentDue=!!(siege.wave===4&&!siege.talent&&!siege.active&&(state.talentDue||state.result))
 const equipped=()=>weapons[wield(state)],nextWeapon=()=>weapons[state.weapon+1]
 const canUpgrade=()=>!!nextWeapon()&&!weaponLock(state)&&state.wood>=nextWeapon().price
 function upgradeWeapon(){
@@ -56,7 +54,7 @@ let deliveryIntent='',stationary=0
 const keys=new Set()
 let pointer=null,stick={x:0,z:0}
 function audioStart(){
- if(state.muted)return
+ if(state.muted||typeof AudioContext==='undefined')return
  try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume()}catch{}
 }
 function beep(f,d=.1,type='sine',vol=.075,delay=0,end=f){
@@ -104,7 +102,9 @@ function sync(){
 function show(name){
  if(storageIssue)name=name==='eraseCorrupt'&&storageIssue==='corrupt'?name:'storage'
  else if(siege.failed)name='lost'
- else if(page==='result'&&!name&&siege.wave===4&&!siege.talent)name='talents'
+ else if(!name&&state.talentDue&&page!=='talents')name='talents'
+ const dismissTalent=page==='talents'&&name!=='talents'&&state.talentDue
+ if(dismissTalent)state.talentDue=false
  const acknowledge=(page==='result'&&name!=='result'||page==='choice'&&name!=='choice')&&!storageIssue
  if(acknowledge){
   if(page==='result')state.result=0
@@ -114,7 +114,7 @@ function show(name){
  $('game').inert=!!page
  $('close').hidden=page==='lost'||page==='storage'
  $('content').className=page
- if(acknowledge){save();if(storageIssue)return}
+ if(acknowledge||dismissTalent){save();if(storageIssue)return}
  if(!page)return
  const action=(cmd,s,cls='',disabled=false)=>`<button class="action ${cls}" data-cmd="${cmd}" ${disabled?'disabled':''}>${s}</button>`
  let s=''
@@ -126,6 +126,8 @@ function show(name){
   s=choicePanel(action)
  }else if(page==='talents'){
   s=talentPanel(siege,action)
+ }else if(page==='medals'){
+  s=medalPanel(state,action)
  }else if(page==='full'){
   s='<div class="medal">'+icon('wood')+'</div><h2>背包已满</h2><p>已保留 '+state.wood+' 根木材。想把它们用在哪里？</p>'+
    action('shop','升级武器','secondary')+action('defense','防御','secondary')+action('go','交付')
@@ -136,12 +138,14 @@ function show(name){
    const next=lv>0&&lv<3?'升级后':''
    const hint=i<2?next+'每发 '+towerDamage(Math.min(lv+1,3))+' 伤害':i===2?next+'每侧 '+Math.min(3,lv+1)*65+' 耐久':'篝火 +40 · 拒马各 +65'+(siege.active?'<br>今夜剩 '+repairsLeft(siege)+' 次':'')
    const lock=defenseLock(state,i)
+   const inStock=i===3&&stocked(state)
    const done=i!==3?'满级':ready(siege)?'次数用尽':'完好'
-   return '<div class="row">'+icon(['tower','tower','wall','hammer'][i])+'<div>'+label+(i<3&&lv?' Lv.'+lv:'')+'<small>'+(lock||hint)+'</small></div>'+action('fort'+i,price==null?done:(i===3?'修复':lv?'升级':'建造')+icon('wood')+price,'',!!lock||price==null||price>state.wood)+'</div>'
+   return '<div class="row">'+icon(['tower','tower','wall','hammer'][i])+'<div>'+label+(i<3&&lv?' Lv.'+lv:'')+'<small>'+(lock||hint)+'</small></div>'+action('fort'+i,price==null?done:inStock?'用库存':(i===3?'修复':lv?'升级':'建造')+icon('wood')+price,'',!!lock||price==null||!inStock&&price>state.wood)+'</div>'
   }).join('')
   const hired=state.repairedWave===siege.wave
   const gates=siege.wall?'<br>北门 '+siege.gate[0]+'/'+wallMax(siege)+'　·　南门 '+siege.gate[1]+'/'+wallMax(siege):''
-  s='<h2>营地防御</h2><p id="defenseInfo">木材 '+state.wood+'　·　金币 '+state.gold+'　·　篝火 '+siege.fire+'/100'+gates+'</p>'+rows+
+  s='<h2>营地防御</h2><p id="defenseInfo">木材 '+state.wood+'　·　金币 '+state.gold+'　·　篝火 '+siege.fire+'/100'+gates+'</p>'+
+   (state.stage?'<div class="stockpile">'+icon('wood')+' 维修库 '+state.reserve+' / 3 · '+(stocked(state)?'下次木材维修优先用库存':'工地备料后由工人补充')+'</div>':'')+rows+
    (state.stage>=3?'<div class="row">'+icon('gold')+'<div>工匠抢修<small>同等修复 · 每波一次</small></div>'+action('fort4',hired?'本波已用':!ready(siege)?'完好':'抢修'+icon('gold')+repairGold,'',!canHireRepair(state))+'</div>':'')+
    (state.kit?'<div class="row">'+icon('sled')+'<div>救援维修包<small>额外修复一次</small></div>'+action('fort5',ready(siege)?'免费维修':'完好','',!ready(siege))+'</div>':'')+
    '<p>第 '+siege.wave+' 波 · '+fronts(siege)+' · '+count(siege)+' 只北极熊'+(siege.wave%3===0?'（含头熊）':'')+'<br>'+
@@ -151,7 +155,7 @@ function show(name){
   s=reportPanel(state,action)
  }else if(page==='plans'){
   const goal=state.finishNight?'已完成接应 · 无尽守营':state.rescueNight?'灯塔已亮 · 守住第 '+state.rescueNight+' 夜接应救援队':'点亮灯塔，再守一夜 · 最早第 6 夜通关'
-  s='<h2>营地建设</h2><p class="forecast">'+goal+'</p>'+tasks.slice(0,stageDone()?6:5).map(([name,,,n,bonus],i)=>`<div class="row">${icon(i<state.stage?'crest':'hammer')}<div>${name}<small>${bonus}</small></div><strong>${i<state.stage?'已完成':i===state.stage?state.paid+' / '+n:n+' 木材'}</strong></div>`).join('')+'<p>工人会协助备料，最后 3 根木材由你交付。<br>已救回 '+state.saved+' 人 · '+(state.kit?'维修包 1 / 1，可在防御菜单使用':'第 2 天起救回旅人可得维修包')+'</p>'+action('go',state.wood?'前往交付':'前往伐木')
+  s='<h2>营地建设</h2><p class="forecast">'+goal+'</p>'+tasks.slice(0,stageDone()?6:5).map(([name,,,n,bonus],i)=>`<div class="row">${icon(i<state.stage?'crest':'hammer')}<div>${name}<small>${bonus}</small></div><strong>${i<state.stage?'已完成':i===state.stage?state.paid+' / '+n:n+' 木材'}</strong></div>`).join('')+'<p>工人备料后会存 3 木用于维修。<br>每座建筑的最后 3 木需要你亲自交付。<br>已救回 '+state.saved+' 人 · '+(state.kit?'维修包 1 / 1，可在防御菜单使用':'第 2 天起救回旅人可得维修包')+'</p>'+action('go',state.wood?'前往交付':'前往伐木')
  }else if(page==='shop'){
   const w=equipped(),next=nextWeapon()
   s='<h2>装备升级</h2><p class="wallet">'+icon('wood')+' '+state.wood+'　'+icon('gold')+' '+state.gold+'</p>'+
@@ -170,11 +174,12 @@ function show(name){
  }else if(page==='reset'||page==='eraseCorrupt'){
   s='<h2>重新开局？</h2><p>将清除本机的营地、木材和装备进度。</p>'+action('pause','取消','secondary')+action('erase','确认重新开始')
  }else{
-  s='<h2>游戏暂停</h2><p>点目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边砍伐，点工地或走进工地停下交付。<br>点熊追击，近身自动攻击。按空格敲鼓，H 回屋。<br>屋内每秒恢复 '+healRate+' 点生命。倒下后回屋，战斗继续。</p>'+
+  s='<h2>游戏暂停</h2><p>点目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边砍伐，点工地交付。<br>点熊追击，近身自动攻击。<br>空格敲鼓，R 维修，H 回屋。<br>屋内每秒恢复 '+healRate+' 点生命。倒下后回屋，战斗继续。</p>'+
    '<p>第 2 天起可去西桥救援，天黑前送回篝火。<br>第 3 夜起两面受敌，冲撞蓄力时敲鼓打断。<br>守过第 3 夜后，可在升级菜单选专长。</p>'+
    '<p class="forecast">'+(state.finishNight?'第 '+state.finishNight+' 夜完成救援 · 无尽守营':state.rescueNight?'接应救援队 · 守住第 '+state.rescueNight+' 夜':'建成灯塔，再守一夜 · 最早第 6 夜通关')+'</p>'+
    '<p>已守住 '+(siege.wave-1)+' 夜　·　击退 '+siege.kills+' 只熊　·　救回 '+state.saved+' 人<br>累计采集 '+state.total+' 木　·　庆典 '+state.feasts+' 次　·　最低火量 '+state.lowFire+'</p>'+
-   action('reset','重新开局','secondary')+action('back','继续游戏')+'<small class="version">雪松营地 · v0.17</small>'
+   action('medals',icon('crest')+'营地勋章','secondary')+action('back','继续游戏')+
+   '<div class="pauseFoot"><button data-cmd="reset">重新开局</button><small>雪松营地 · v1.0</small></div>'
  }
  $('content').innerHTML=s
  $('content').parentElement?.scrollTo(0,0)
@@ -187,7 +192,7 @@ $('content').onclick=e=>{
   }else if(storageIssue!=='conflict')$('saveAlert').hidden=false
   return
  }
- if(['reset','pause','eraseCorrupt','defense','shop'].includes(cmd))return show(cmd)
+ if(['reset','pause','eraseCorrupt','defense','shop','medals'].includes(cmd))return show(cmd)
  if(cmd==='talents'&&!siege.active&&siege.wave>=4)return show('talents')
  if(/^talent[123]$/.test(cmd)&&!siege.active&&siege.wave>=4){
   siege.talent=Number(cmd.at(-1));chime();sync();show('');toast('已选专长 · '+talents[siege.talent-1][1]);return
@@ -213,7 +218,9 @@ $('content').onclick=e=>{
  }
  if(cmd==='lumber'){show('');go(nearest(pos),'tree');return}
  if(cmd==='intercept'){
-  show('');begin()
+  show('')
+  if(page)return
+  begin()
   if(!siege.active){startWave(siege);combatEvent('start')}
   intercept();return
  }
@@ -232,33 +239,31 @@ $('defend').onclick=()=>show('defense')
 $('defend').innerHTML=icon('shield')+'防御'
 $('raid').onclick=()=>siege.active?intercept():siege.wait<=10?rally():show('defense')
 $('drum').onclick=()=>drum(siege,combatEvent)
+$('mend').onclick=()=>{
+ if(page||!siege.active||!canMend(state))return
+ const fromStock=stocked(state)
+ if(!buyDefense(state,3))return
+ sync();hud();chime();burst(0,0,12)
+ toast('营地已修复 · '+(fromStock?'库存':'背包')+' −3 木')
+}
 $('plans').onclick=$('camp').onclick=()=>show('plans')
 $('pause').onclick=()=>show('pause')
 $('sound').onclick=()=>{state.muted=!state.muted;audioStart();beep(662);sync()}
 $('crest').innerHTML=icon('crest');$('pause').innerHTML=icon('pause')
 $('plans').innerHTML=icon('plans')+'建设';$('shop').innerHTML=icon('shop')+'升级'
 const canvas=$('scene')
-let renderer
-try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
-catch(e){document.body.innerHTML='<p style="color:#173554;text-align:center">需要支持 WebGL 2 的浏览器。请开启硬件加速后，用 Chrome 或 Edge 打开游戏。</p>';throw e}
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
-const scene=new T.Scene(),cam=new T.OrthographicCamera(-10,10,6,-6,.1,100)
-scene.background=new T.Color(0xd1e6ff)
-const skyLight=new T.HemisphereLight(0xcdeaff,0xb0ccff,1.82)
-scene.add(skyLight)
-const sun=new T.DirectionalLight(0xfff1dd,2.24)
-sun.castShadow=true
-sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.1,far:64})
-sun.shadow.normalBias=.022;sun.shadow.bias=-.00022;scene.add(sun,sun.target)
-const updateDaylight=createDaylight(scene,sun,skyLight)
-const tilt=.813,sin=Math.sin(tilt),cos=Math.cos(tilt)
+const trees=treeLayout(riverX),houses=[],felled=new Set()
+const graphics=createGraphics(canvas,$('world'),siege,trees,houses)
+const {plot,weaponFlash,burst}=graphics
+const toss=v=>graphics.toss(v,site(),time)
+const tilt=.813,sin=Math.sin(tilt),cos=Math.cos(tilt),cam={}
 let width,height,viewH,unit,cx=0,cz=.59,battleZoom=0,slowFrames=0,lowDetail=false
 function resize(){
  width=innerWidth;height=innerHeight
  viewH=clamp(24.5*height/width,13.6,18)
  unit=height/viewH
- renderer.setPixelRatio(Math.min(devicePixelRatio,lowDetail?1:1.8,(lowDetail?1300:2100)/Math.max(width,height)));renderer.setSize(width,height)
- cam.left=-width/unit/2;cam.right=-cam.left;cam.top=viewH/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
+ graphics.resize(width,height,lowDetail)
+ cam.right=width/unit/2;cam.top=viewH/2
 }
 addEventListener('resize',()=>{
  resize()
@@ -274,187 +279,45 @@ function place(el,x,y,z,limit=false){
   const bottom=width<=575?(siege.active&&a>width-122?245:170):120
   b=clamp(b,Math.min(244,height*.44),height-bottom)
  }
+ // The eased camera can keep moving by less than a pixel for hundreds of frames.
+ a=Math.round(a*10)/10;b=Math.round(b*10)/10
+ if(el.lastX===a&&el.lastY===b)return
+ el.lastX=a;el.lastY=b
  el.style.transform='translate('+a+'px,'+b+'px) translate(-50%,-100%)'
 }
-landscape(scene)
-const campfire=group(scene),fire=firepit(campfire),plot=construction(scene),houses=[],chimneys=[]
 function build(id,x,z,animate=false){
- const g=group(scene,x,0,z)
- g.rotation.y=id===0?.25:id%2?-.23:.17
- building(g,id)
+ const angle=id===0?.25:id%2?-.23:.17
+ const g=graphics.house(id,x,z,angle)
  const scale=g.scale.x
- const door=id<=3?{x:x+Math.sin(g.rotation.y)*1.88,z:z+Math.cos(g.rotation.y)*1.88}:null
+ const door=id<=3?{x:x+Math.sin(angle)*1.88,z:z+Math.cos(angle)*1.88}:null
  houses.push({g,id,x,z,scale,door,birth:animate?time:-10})
- if([0,1,3].includes(id))chimneys.push(new T.Vector3(-.97,3.49,-.49).applyAxisAngle(new T.Vector3(0,1,0),g.rotation.y).add(g.position))
 }
 build(0,home.x,home.z)
 for(let j=0;j<state.stage;j++)build(j+1,tasks[j][1],tasks[j][2])
-const trees=[],stumps=group(scene),treeGrid=new Map()
-// Keep forest IDs stable when buildings or cosmetic effects consume random numbers.
-let forestSeed=13579
-function forestRandom(){
- forestSeed=(Math.imul(1664525,forestSeed)+1013904223)>>>0
- return forestSeed/4294967296
-}
-const cell=(x,z)=>Math.floor(x)*128+Math.floor(z)
-function addTree(x,z,s){
- const g=pine(scene,x,z,s,Math.floor(forestRandom()*6))
- const stump=group(stumps,x,0,z)
- cyl(stump,0x693723,0,.175,0,.235,.35,.89,8);cyl(stump,0xf7b265,0,.355,0,.181,.02,1,8)
- soft(scene,x,z,.99*s,.86*s,0x3a5684,.45)
- const tree={id:trees.length,x,z,g,s,hp:6,respawn:0,fall:0,shake:0}
- trees.push(tree)
- // Cache only the trunks that could block a given pathfinding cell.
- for(let i=Math.floor(x-.51);i<=x+.51;i++)for(let j=Math.floor(z-.51);j<=z+.51;j++){
-  const key=cell(i,j)
-  if(!treeGrid.has(key))treeGrid.set(key,[])
-  treeGrid.get(key).push(tree)
- }
-}
-for(const a of [
- [2.96,4.57,.97],[-3.26,4.93,1.08],[-5.71,3.56,.83],[-7.52,4.9,1.25],[6.44,3.25,1.09],[7.92,4.62,.81],
- [-9.62,-2.87,1.15],[-10.39,-.98,.78],[9.88,-1.94,1.23],[9.44,.28,.86],
- [-3.04,-3.11,.94],[3.22,-3.61,1.02],[-7.97,-5.57,.92],[7.47,-5.69,1.18],
- [-2.78,-10.83,1.18],[3.16,-12.98,.91],[-3.62,10.14,.94],[3.91,9.66,1.09]
-])addTree(...a)
-for(let i=0;i<1250;i++){
- const x=(forestRandom()*2-1)*(mapX-.32),z=(forestRandom()*2-1)*(mapZ-.32)
- if(Math.abs(riverX(z)-x)<1.95||Math.abs(x)<2.2||(Math.abs(x)<12.35&&Math.abs(z)<8.65))continue
- if(plots.some(([px,pz])=>Math.abs(px-x)<2.78&&Math.abs(pz-z)<2.95))continue
- if(trees.some(t=>(t.x-x)**2+(t.z-z)**2<1.67**2))continue
- addTree(x,z,.69+forestRandom()*.72)
-}
-bake(stumps,false)
-const hero=lumberjack(scene),pos=hero.root.position;pos.set(.1,0,2.92);hero.turn.rotation.y=-.27
+const {nearest,blocked,route,invalidate}=createNavigation(trees,houses)
+const hero=graphics.actor(false),pos=hero.root.position;pos.set(.1,0,2.92);hero.turn.rotation.y=-.27
 let inside=houses.find(h=>h.id===state.resting&&h.door),healing=0,wasInside
 if(inside){pos.copy(inside.g.position);hero.root.visible=false}
-const drawGuards=guardScene(scene,$('world'))
-const drawExpedition=expeditionScene(scene),weaponFlash=strikeScene(scene)
 const workers=[]
 function hire(){
- const model=lumberjack(scene,true)
+ const model=graphics.actor(true)
  model.root.position.set(workers.length?-2:2,0,1)
  workers.push({model,pos:model.root.position,wood:0,tree:null,swing:0})
 }
 if(state.stage>=1)hire();if(state.stage>=2)hire()
-const particles=[],tracks=[],tosses=[]
-const parcel=group(null)
-log(parcel,0,0,0,.84,.145);bake(parcel)
-function toss(v){
- const m=parcel.clone();scene.add(m)
- tosses.push({m,x:v.x,z:v.z,target:site(),start:time})
-}
-function puff(x,y,z,c,vx,vy,vz,size,life,gravity=0){
- const m=rock(scene,c,x,y,z,size);m.castShadow=false
- particles.push({m,vx,vy,vz,life,max:life,size,gravity})
-}
-function burst(x,z,count,wood=false){
- for(let i=0;i<count;i++){
-  const a=rnd()*6.283,f=1+rnd()*2.6
-  puff(x,.7,z,wood?(rnd()>.5?0xffb960:0xae6332):(rnd()>.5?0xffffff:0xffc532),Math.cos(a)*f,2+rnd()*4,Math.sin(a)*f,.04+rnd()*.1,.6+rnd()*.5,9)
- }
-}
-const flakes=new Float32Array(310*3)
-for(let j=0;j<flakes.length;j+=3){flakes[j]=rnd()*38-19;flakes[j+1]=rnd()*9;flakes[j+2]=rnd()*38-19}
-const snowGeo=new T.BufferGeometry();snowGeo.setAttribute('position',new T.BufferAttribute(flakes,3))
-const snowfall=new T.Points(snowGeo,new T.PointsMaterial({color:0xffffff,size:3,transparent:true,opacity:.82,depthWrite:false}));snowfall.frustumCulled=false;scene.add(snowfall)
-function effects(dt){
- fire(time)
- campfire.visible=!siege.failed
- for(let i=tosses.length-1;i>=0;i--){
-  const {m,x,z,target,start}=tosses[i],u=Math.min(1,(time-start)*3.6)
-  m.position.set(x+(target.x-x)*u,1.12+Math.sin(u*Math.PI)*.79-u*.91,z+(target.z-z)*u)
-  m.rotation.y=u*Math.PI
-  if(u===1){scene.remove(m);tosses.splice(i,1)}
- }
- for(let i=0;i<flakes.length;i+=3){
-  flakes[i]+=.33*dt;flakes[i+1]-=dt*(.62+i%7*.12)
-  if(flakes[i+1]<0){flakes[i+1]=9;flakes[i]=cx+rnd()*38-19}
-  if(flakes[i]>cx+19)flakes[i]-=38
-  if(flakes[i]<cx-19)flakes[i]+=38
-  if(flakes[i+2]>cz+19)flakes[i+2]-=38
-  if(flakes[i+2]<cz-19)flakes[i+2]+=38
- }
- snowGeo.attributes.position.needsUpdate=true
- if(rnd()<dt*11)puff(rnd()*.8-.4,1.26,rnd()*.66-.33,0xffbd24,.19,1.59,.12,.042,.45+rnd()*.74)
- for(const v of chimneys)if(rnd()<dt*3.8)puff(v.x,v.y,v.z,0xf2f8ff,.5+rnd()*.29,1,.09,.18+rnd()*.12,1.7)
- for(let i=particles.length-1;i>=0;i--){
-  const a=particles[i],v=a.m.position
-  a.life-=dt;a.vy-=dt*a.gravity;v.x+=dt*a.vx;v.y+=dt*a.vy;v.z+=dt*a.vz
-  a.m.scale.setScalar(a.size*Math.min(1,2*a.life/a.max))
-  if(a.life<0||v.y<0){scene.remove(a.m);particles.splice(i,1)}
- }
- for(const f of tracks)f.scale.setScalar(Math.min(1,Math.max(0,f.userData.until-time)))
- while(tracks.length&&tracks[0].userData.until<time)scene.remove(tracks.shift())
- for(const {g,birth,scale,x,z} of houses){
-  const t=clamp((time-birth)*1.7,0,1)
-  const shrink=Math.abs(pos.x-x)<1.96&&pos.z<z-.5&&pos.z>z-4.9
-  g.scale.y+=((shrink?.28:1)*scale*(1-Math.pow(1-t,3)*Math.cos(7*t))-g.scale.y)*Math.min(1,dt*13)
- }
- for(const t of trees){
-  if(t.fall){
-   const a=(time-t.fall)*2.6
-   t.g.rotation.z=-Math.min(1,a*a)*1.52
-   t.g.scale.setScalar(t.s*Math.min(1,Math.max(0,2-1.6*a)))
-   if(a>=1.25){t.fall=0;t.g.visible=false;t.g.rotation.z=0}
-  }else if(!t.respawn){
-   t.g.rotation.z=t.shake>time?.094*Math.sin((t.shake-time)*36):0
-   const shrink=Math.abs(pos.x-t.x)<1.05*t.s&&pos.z<t.z-.24&&pos.z>t.z-t.s*3.1
-   const s=t.s*(shrink?.38:1)
-   if(Math.abs(t.g.scale.x-s)>.002)t.g.scale.setScalar(T.MathUtils.lerp(t.g.scale.x,s,Math.min(1,dt*9)))
-  }
- }
-}
 function regrow(){
- for(const t of trees){
-  if(!t.respawn||time<t.respawn||dist(pos,t)<=1.25||workers.some(w=>dist(w.pos,t)<=.85))continue
+ let changed=false
+ for(const t of felled){
+  if(time<t.respawn||dist(pos,t)<=1.25||workers.some(w=>dist(w.pos,t)<=.85))continue
   t.g.visible=true;t.hp=6;t.respawn=0;t.fall=0;t.g.scale.setScalar(.04)
+  changed=true;felled.delete(t)
  }
+ if(!changed)return
+ invalidate()
+ if(destination)destination.path=makePath(destination.v,destination.kind)
+ for(const w of workers)w.path=null
 }
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-function nearest(v,max=Infinity,exclude=null){
- let choice=null
- for(const t of trees){
-  if(!t.hp||t===exclude)continue
-  const d=dist(v,t)
-  if(d<max){choice=t;max=d}
- }
- return choice
-}
-function blocked(x,z){
- if(Math.abs(x)>mapX||Math.abs(z)>mapZ||Math.hypot(x,z)<1.08)return true
- if(houses.some(h=>Math.abs(h.x-x)<(h.id>=4?1.15:1.62)&&Math.abs(h.z-z)<1.31))return true
- return !!treeGrid.get(cell(x,z))?.some(t=>t.hp&&(x-t.x)**2+(z-t.z)**2<.26)
-}
-// Search a compact grid only when a new destination is picked.
-function route(v,goal,reach,metrics){
- // The fire pit is solid. Stop on its rim even when the centre was selected.
- const radius=Math.hypot(goal.x,goal.z)
- if(radius<1.08)reach=Math.max(reach,1.48-radius)
- const step=.39,start={x:v.x,z:v.z,i:0,j:0,d:dist(v,goal),n:0}
- let best=start
- const q=[start],seen=new Set([0])
- while(q.length&&seen.size<2400){
-  const p=q.pop()
-  if(p.d<best.d)best=p
-  if(p.d<=reach)break
-  for(const [i,j] of [[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,1],[1,-1],[-1,-1]]){
-   const a=p.i+i,b=p.j+j,key=a*256+b
-   if(seen.has(key))continue
-   seen.add(key)
-   const next={x:v.x+a*step,z:v.z+b*step,i:a,j:b,prev:p,n:p.n+Math.hypot(i,j)}
-   if(blocked(next.x,next.z))continue
-   next.d=dist(next,goal);next.rank=next.d+next.n*step*.86
-   let k=q.length
-   while(k&&q[k-1].rank<next.rank)k--
-   q.splice(k,0,next)
-  }
- }
- const path=[]
- if(metrics)metrics.visited=seen.size
- while(best.prev){path.push(best);best=best.prev}
- return path
-}
 function walk(v,plan,delta){
  while(plan.length&&delta>0){
   const n=plan.at(-1),d=dist(v,n)
@@ -463,8 +326,6 @@ function walk(v,plan,delta){
  }
 }
 function site(){return {x:task()[1],z:task()[2]}}
-const ring=new T.Mesh(new T.RingGeometry(.36,.425,36),new T.MeshBasicMaterial({color:0xff9d20,side:T.DoubleSide}))
-ring.rotation.x=-Math.PI/2;scene.add(ring)
 function begin(){
  if(!state.started){state.started=true;clock.reset()}
  $('hint').style.opacity=0;audioStart()
@@ -519,6 +380,9 @@ function recover(dt){
  if(state.hp===maxHp){save();chime()}
 }
 const approach={tree:1.18,site:1.42,bear:.69,shelter:.46,ground:.28}
+function makePath(v,kind){
+ return kind==='sled'?pathOverBridge(pos,v,route):route(pos,v,approach[kind])
+}
 function go(v,kind='ground'){
  if(!v)return
  if(state.carrying&&kind==='shelter')return toast('正在护送，先把雪橇送回篝火旁')
@@ -528,7 +392,7 @@ function go(v,kind='ground'){
   destination=aimTree=null;show('full');return
  }
  leaveHouse()
- destination={v,kind,path:kind==='sled'?pathOverBridge(pos,v,route):route(pos,v,approach[kind])}
+ destination={v,kind,path:makePath(v,kind)}
  aimTree=kind==='tree'?v:null
  if(kind!=='bear')beep(423,.11,'sine',.04,0,610)
 }
@@ -556,6 +420,7 @@ for(const [id,side] of [['north',-1],['south',1]]){
 $('mission').onclick=()=>{
  const cmd=firstNight(state)?.[2]
  if(cmd==='tree')go(nearest(pos),'tree')
+ else if(cmd==='rescue')$('rescue').onclick()
  else if(cmd==='rally')rally()
  else if(cmd==='intercept')intercept()
  else if(cmd==='drum')drum(siege,combatEvent)
@@ -573,7 +438,7 @@ function give(n){
   if(stageDone()){
    state.feasts++;state.gold+=40;toast('庆典开始！  金币 +40')
   }else{
-   state.stage++;build(state.stage,x,z,true);houses.at(-1).g.scale.y=.001
+   state.stage++;build(state.stage,x,z,true);invalidate();houses.at(-1).g.scale.y=.001
    const reward=6+state.stage*4
    state.gold+=reward
    if(state.stage<=2)hire()
@@ -600,6 +465,7 @@ function fell(t,count,player){
   if(!siege.active&&state.wood>=capacity())toast('背包已满，可升级武器、建防御或交付木材')
  }
  if(!t.hp){
+  felled.add(t);invalidate()
   t.fall=time;t.respawn=time+14;burst(t.x,t.z,12)
   if(player)beep(141,.39,'sawtooth',.036,.08,36)
  }
@@ -613,7 +479,7 @@ function face(model,x,z,dt){
  const a=model.turn.rotation.y,b=Math.atan2(x,z)-a
  model.turn.rotation.y+=Math.atan2(Math.sin(b),Math.cos(b))*Math.min(1,dt*18)
 }
-let prey=null,nextRoute=0,attackClock=0,flashUntil=0,previousHud='',savedAt=0
+let prey=null,nextRoute=0,attackClock=0,flashUntil=0,previousHud=[],savedAt=0
 function bearPoint(b){return {x:b.x,z:bearZ(b)}}
 function intercept(b){
  const next=b||nextEnemy(siege)
@@ -671,12 +537,14 @@ function combatEvent(event,b,n){
    toast('还有 10 秒！北极熊将从'+fronts(siege)+'袭来')
    beep(436,.66,'triangle',.2,0,213);break
   case 'start':
+   if(deliveryIntent==='manual')deliveryIntent=''
    if(destination?.kind==='sled')destination=null
    toast(state.carrying?'天黑了，雪橇未抵达 · 明天再试':siege.wave>=3?ramNotice(siege)+' · 留战鼓打断冲撞':'北极熊来袭！点熊迎击，敲战鼓击退')
    state.carrying=false
    beep(170,.89,'sawtooth',.074,0,62);break
   case 'clear':
    state.gold+=n;state.result=n;completeNight(state);chime()
+   if(siege.wave===4&&!siege.talent)state.talentDue=true
    prey=null;if(destination?.kind==='bear')destination=null
    sync();show('result');break
   case 'lost':
@@ -684,18 +552,23 @@ function combatEvent(event,b,n){
  }
  if(['lost','start','drum'].includes(event))save()
 }
-function hud(){
- const n=Math.ceil(siege.wait),left=siege.enemies.filter(b=>b.hp).length
+function hud(phase=dayPhase(siege)){
+ const n=Math.ceil(siege.wait)
  const cd=Math.ceil(siege.drum),danger=siege.active||n<=10
- const phase=dayPhase(siege)
  const next=siege.active?nextEnemy(siege):null
  const direction=next?next.side*(next.delay>0?2:1):0
  const open=rescueOpen(state),eta=open?rescueETA(state,pos):0
- const rush=siege.enemies.map(b=>b.hp?(b.target==='rush'?2:1):0).join('')
- const text=[phase.id,n,left,siege.wave,siege.fire,cd,state.wood,direction,siege.active,siege.failed,...siege.gate,...siege.towers,rush,eta,state.carrying,state.kit].join()
+ // Two bits per bear encode the gate warnings without per-frame strings.
+ let rush=0,left=0
+ for(const b of siege.enemies)if(b.hp){
+  left++
+  rush|=(b.target==='rush'?2:1)<<(2*b.id)
+ }
+ const fields=[phase.id,n,left,siege.wave,siege.fire,cd,state.wood,direction,siege.active,siege.failed,
+  siege.gate[0],siege.gate[1],siege.towers[0],siege.towers[1],rush,eta,state.carrying,state.kit,state.reserve,siege.stats.repairs,siege.talent]
  $('shade').classList.toggle('strike',time<flashUntil)
- if(text===previousHud)return
- previousHud=text
+ if(fields.every((value,i)=>value===previousHud[i]))return
+ previousHud=fields
  updateMission()
  $('rescue').hidden=!open
  if(open){
@@ -716,6 +589,8 @@ function hud(){
  $('bearIcon').innerHTML=icon(phase.id)
  const info=siege.active?'点击迎击':danger?'前往布防':state.kit?'有维修包':'建防御'
  $('alertText').innerHTML='第 '+siege.wave+' 天 · '+phase.name+'<b>'+(siege.active?'剩 '+left+' 只':clock)+'</b><small>篝火 '+siege.fire+' · '+info+'</small><i><em style="width:'+siege.fire+'%;'+(siege.fire<=35?'background:#ff5b40':'')+'"></em></i>'
+ $('mend').hidden=!siege.active||!canMend(state)
+ if(!$('mend').hidden)$('mend').innerHTML=icon('hammer')+'<span>维修<small>'+(stocked(state)?'库存':'背包')+' 3 木</small></span>'
  $('drum').hidden=!siege.active
  $('drum').disabled=!!cd
  $('drum').innerHTML=icon('drum')+(cd?cd+' 秒':'战鼓')
@@ -797,8 +672,7 @@ function control(dt){
   face(hero,pos.x-x,pos.z-z,dt)
   if(time>stepTime){
    stepTime=time+.155
-   const f=group(scene,pos.x,.053,pos.z);f.rotation.y=hero.turn.rotation.y;f.userData.until=time+4.5
-   rock(f,0x94b5cf,(hits++%2?1:-1)*.14,0,0,.075,.014,.137).castShadow=false;tracks.push(f)
+   graphics.track(pos,hero.turn.rotation.y,hits++%2?1:-1,time)
    if(hits%2===0)beep(114,.08,'triangle',.024,0,60)
   }
  }
@@ -809,7 +683,7 @@ function control(dt){
  if(!at&&len<=.08&&!destination)deliveryIntent=''
  if(at&&len<=.08&&!moving&&!destination&&!prey)stationary+=dt
  else stationary=0
- if(stationary>0&&state.wood&&time>=delivery&&(deliveryIntent==='site'||deliveryIntent==='manual'&&stationary>=.55)){
+ if(stationary>0&&state.wood&&time>=delivery&&(deliveryIntent==='site'||deliveryIntent==='manual'&&!siege.active&&!stageDone()&&stationary>=.55)){
   toss(pos);state.wood--;delivery=time+.093;give(1)
  }
  let tree=null
@@ -830,14 +704,16 @@ function control(dt){
 }
 function work(w,dt){
  const v=w.pos,x=v.x,z=v.z
- if(state.paid>=workerLimit()){
+ const stocking=state.paid>=workerLimit()
+ if(stocking&&(stocked(state)||siege.active)){
   w.tree=null;w.path=null;w.model.pose(time,false,0,w.wood)
   return
  }
- if(!w.wood&&(!w.tree?.hp||w.tree===swingTree)){
-  w.tree=nearest(v,Infinity,swingTree);w.target=null
+ const reserved=aimTree?.hp?aimTree:swingTree
+ if(!w.wood&&(!w.tree?.hp||w.tree===reserved)){
+  w.tree=nearest(v,Infinity,reserved);w.target=null
  }
- if(w.wood&&(!w.tree?.hp||w.tree===swingTree||w.wood>=3))w.tree=null
+ if(w.wood&&(!w.tree?.hp||w.tree===reserved||w.wood>=3))w.tree=null
  if(!w.tree&&!w.wood)return
  const target=w.tree||site()
  if(w.target?.x!==target.x||w.target?.z!==target.z||!w.path){
@@ -852,8 +728,13 @@ function work(w,dt){
    w.swing+=dt*(state.stage>=4?1.11:.89)
    if(w.swing>=1){w.swing=0;w.wood+=fell(w.tree,1,false)}
   }else if(!w.tree&&w.wood&&dist(v,target)<1.72){
-   const n=Math.min(w.wood,workerLimit()-state.paid)
-   toss(v);w.wood-=n;give(n)
+   const n=Math.min(w.wood,stocking?reserveSize-state.reserve:workerLimit()-state.paid)
+   toss(v);w.wood-=n
+   if(stocking){
+    state.reserve+=n
+    if(stocked(state))toast('维修库已满 · 下次维修可用库存')
+    sync()
+   }else give(n)
   }else{w.tree=null;w.path=null}
  }
  w.model.pose(time,moving,moving?0:w.swing,w.wood)
@@ -871,8 +752,9 @@ function restoreWorld(world){
   const t=trees[id]
   if(!t)continue
   t.hp=hp
-  if(hp===0){t.g.visible=false;t.respawn=Math.max(1e-6,remaining)}
+  if(hp===0){felled.add(t);t.g.visible=false;t.respawn=Math.max(1e-6,remaining)}
  }
+ invalidate()
  // Grid diagonals can pass a fraction of a cell inside an obstacle.
  function restorePosition(v,{x,z}){
   if(!blocked(x,z)){v.set(x,.02,z);return}
@@ -903,7 +785,7 @@ function view(dt){
  battleZoom+=((siege.active?1:0)-battleZoom)*Math.min(1,dt*3.9)
  const span=viewH+Math.max(0,19.4-viewH)*battleZoom
  if(Math.abs(span-cam.top*2)>.002){
-  unit=height/span;cam.left=-width/unit/2;cam.right=-cam.left;cam.top=span/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
+  unit=height/span;cam.right=width/unit/2;cam.top=span/2
  }
  if(siege.active){
   const anchor=siege.wave===1?-3:siege.wave===2?2.5:-.83
@@ -914,19 +796,12 @@ function view(dt){
  }
  if(inside&&width<=575){tx=pos.x;tz=pos.z}
  cx+=(tx-cx)*k;cz+=(tz-cz)*k
- // Keep a margin for trees whose shadows fall across the edge of the view.
- for(const t of trees)t.g.castShadow=Math.abs(t.x-cx)<cam.right+3&&Math.abs(t.z-cz)<cam.top/sin+3
- sun.target.position.set(cx,0,cz);sun.position.set(cx-14,22,cz+10.5)
- cam.position.set(cx,sin*34,cz+cos*34);cam.lookAt(cx,0,cz)
- const phase=dayPhase(siege)
- updateDaylight(phase.id,phase.progress,time,cam)
- place($('target'),task()[1],stageDone()?1.96:.21,task()[2]+.24,true)
  $('target').hidden=siege.active||(!state.firstChoice&&!state.stage&&!state.paid&&siege.wave===1)
- hud();drawGuards(siege,time,place,prey)
- drawExpedition(rescueOpen(state),state.carrying,pos,time,stageDone()?houses[5]:null)
- weaponFlash.draw(time)
- guideTree=nearest(pos)
- const showGuide=!inside&&!siege.active&&!state.carrying&&guideTree&&!swingTree&&!destination&&!state.wood&&dist(pos,guideTree)>1.9
+ if(!$('target').hidden)place($('target'),task()[1],stageDone()?1.96:.21,task()[2]+.24,true)
+ const phase=dayPhase(siege)
+ hud(phase)
+ guideTree=!inside&&!siege.active&&!state.carrying&&!swingTree&&!destination&&!state.wood?nearest(pos):null
+ const showGuide=guideTree&&dist(pos,guideTree)>1.9
  $('guide').hidden=!showGuide
  if(showGuide){
   const [gx,gy]=project(guideTree.x,guideTree.s*3.31,guideTree.z),[hx,hy]=project(pos.x,1,pos.z)
@@ -940,16 +815,12 @@ function view(dt){
  if(inside){
   if(width<=575&&height>=600){
    const y=Math.max(siege.active?308:271,height*.38)
+   $('rest').lastX=null
    $('rest').style.transform='translate('+width/2+'px,'+y+'px) translate(-50%,-100%)'
   }else place($('rest'),inside.x,inside.id===2?2.8:3.45,inside.z)
  }
- ring.visible=!!destination
- if(destination){
-  ring.position.set(destination.v.x,.124,destination.v.z)
-  ring.scale.setScalar((destination.kind==='tree'?2.57:1)+.11*Math.sin(time*8))
- }
  if(time>toastTime)$('toast').style.opacity=0
- renderer.render(scene,cam)
+ graphics.draw(dt,time,cx,cz,cam.right,cam.top,phase,pos,place,prey,rescueOpen(state),state.carrying,destination)
 }
 function select(x,y){
  if(rescueOpen(state)&&!state.carrying){
@@ -979,7 +850,7 @@ function select(x,y){
   if(d<=1&&d<best){best=d;candidate=t}
  }
  const v={x:cx+(x-width/2)/unit,z:cz+(y-height/2)/(unit*sin)}
- if(dist(v,site())<1.72)go(site(),'site')
+ if(!siege.active&&!$('target').hidden&&dist(v,site())<1.72)go(site(),'site')
  else if(candidate)go(candidate,'tree')
  else go({x:clamp(v.x,-mapX,mapX),z:clamp(v.z,-mapZ,mapZ)})
 }
@@ -1016,6 +887,7 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=release
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat){show(page?'':'pause');return}
+ if(!page&&e.code==='KeyR'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){$('mend').onclick();return}
  if(!page&&e.code==='KeyH'&&!e.repeat){toggleShelter();return}
  if(!page&&e.code==='Space'&&siege.active){
   e.preventDefault();if(!e.repeat){audioStart();drum(siege,combatEvent)}
@@ -1060,11 +932,9 @@ const clock=fixedClock(stepGame,dt=>{
  slowFrames=dt>.09?slowFrames+1:Math.max(0,slowFrames-1)
  if(!lowDetail&&slowFrames>=6){
   lowDetail=true
-  sun.shadow.mapSize.set(1024,1024)
-  sun.shadow.map?.dispose();sun.shadow.map=null
   resize()
  }
- effects(dt);view(dt)
+ view(dt)
 })
 function frame(now){
  if(!page&&!document.hidden)clock.frame(now)
@@ -1075,6 +945,7 @@ if(state.started)$('hint').style.opacity=0
 hero.pose(time,false,0,Math.min(state.wood,8),wield(state))
 sync()
 uiReady=true
-effects(0);view(0)
+view(0)
 if(storageIssue||siege.failed||state.result||offerChoice())show(state.result?'result':'choice')
+else if(state.talentDue)show('talents')
 requestAnimationFrame(frame)
