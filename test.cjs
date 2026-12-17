@@ -127,12 +127,16 @@ function finishCampaign(){
  for(let i=0;i<32&&!page;i++){
   mission();advance(8)
   if(page==='result')show('')
+  if(page==='talents'){cmd('talent3');verify(siege.talent===3,'third night talent')}
+  if(!page&&ready(siege)&&state.wood>=3)buyDefense(state,3)
  }
  verify(stageDone()&&page==='win','Final beacon')
+ verify(state.rescueNight>=6&&state.rescueNight>=siege.wave,'lighthouse schedules a future finish')
  show('')
  for(let i=0;i<12&&!state.feasts;i++){
   mission();advance(7)
   if(page==='result')show('')
+  if(!page&&siege.active&&ready(siege)&&state.wood>=3)buyDefense(state,3)
  }
  verify(state.feasts===1,'Feast')
  verify(mapX===23.6&&mapZ===21.5&&gateZ===7.5,'doubled map and camp')
@@ -201,6 +205,114 @@ function warning(){
  verify(destination?.v.z<-gateZ,'rally beyond north gate')
  advance(10.5)
  verify(siege.active&&page===''&&dayPhase(siege).id==='night','rally does not skip the countdown')
+}
+function westBridge(){
+ begin()
+ verify(!rescueOpen(state),'no first day expedition')
+ Object.assign(siege,{wave:2,wait:42,prepDuration:42})
+ const eta=rescueETA(state,pos)
+ $('rescue').onclick()
+ const started=time
+ verify(destination.path.some(p=>Math.abs(p.x-riverX(bridgeZ))<.4&&Math.abs(p.z-bridgeZ)<.4),'route passes bridge centre')
+ advance(8,()=>state.carrying)
+ verify(state.carrying&&dist(pos,sledPoint)<1.05&&!state.kit,'traveller on sled')
+ checkpoint.out=time-started;checkpoint.eta=eta
+ $('shelter').onclick()
+ verify(!inside&&!destination,'cannot abandon sled via home button')
+ visibility(true)
+}
+function rescueReturn(){
+ verify(state.carrying&&!state.saved&&dist(pos,sledPoint)<1.05,'reload expedition in progress')
+ $('rescue').onclick()
+ advance(10,()=>!!state.saved)
+ verify(state.saved===1&&state.kit&&!state.carrying&&!rescueOpen(state),'rescue reward only once')
+ verify(Math.abs(time+checkpoint.out-checkpoint.eta)<1.6,'real trip near stated estimate')
+ verify(!buyDefense(state,5)&&state.kit,'save kit when undamaged')
+ siege.fire=35
+ $('defend').onclick();cmd('fort5')
+ verify(!state.kit&&siege.fire===75&&!buyDefense(state,5),'single free repair')
+ save()
+}
+function rescueTimeout(){
+ verify(state.saved===1&&!state.kit&&!rescueOpen(state),'reload cannot reclaim kit')
+ siege.wave=3;siege.wait=6
+ $('rescue').onclick();advance(5)
+ verify(state.carrying,'late departure picks up passenger')
+ $('rescue').onclick();advance(1.2)
+ verify(siege.active&&!state.carrying&&!state.kit&&state.saved===1&&!destination,'unreturned sled expires at night')
+ verify(!$('north').hidden&&!$('south').hidden,'both front buttons visible')
+ $('south').onclick()
+ verify(destination?.v.z>gateZ,'rally before the southern group enters')
+ advance(.8)
+ $('south').onclick()
+ verify(prey?.side===1,'south pursuit')
+ $('north').onclick()
+ verify(prey?.side===-1,'north pursuit')
+}
+function siegeBreak(){
+ begin()
+ Object.assign(siege,{wave:3,towers:[1,1],wall:1,gate:[65,65]})
+ enterHouse(houses[0])
+ startWave(siege)
+ advance(12,()=>siege.enemies.some(b=>b.target==='rush'))
+ verify(siege.enemies.some(b=>b.target==='rush')&&$('north').innerHTML.includes('冲撞'),'charge warning')
+ save()
+}
+function breakResume(){
+ verify(siege.active&&siege.enemies.some(b=>b.target==='rush'),'reload during charge')
+ advance(.6)
+ $('mission').onclick()
+ verify(siege.stats.stops===1&&siege.drum===12,'mission interrupts rush')
+ advance(48)
+ verify(page==='result'&&siege.wave===4&&siege.fire===10,'timely drum saves first boss night')
+ cmd('back')
+ verify(page==='talents','prompt at third dawn')
+ cmd('talent2')
+ verify(!page&&siege.talent===2,'drum specialisation')
+ state.wood=10
+ startWave(siege);advance(.1);$('drum').onclick()
+ verify(siege.drum===9,'specialisation reduces cooldown')
+ siege.fire=20
+ verify(buyDefense(state,3)&&!buyDefense(state,3)&&state.wood===7,'nightly wood limit')
+}
+function finishRescue(){
+ begin()
+ while(!stageDone())give(task()[3]-state.paid)
+ verify(page==='win'&&state.rescueNight===6,'no early finish before sixth night')
+ cmd('back')
+ Object.assign(siege,{wave:6,towers:[3,3],wall:3,gate:[195,195]})
+ enterHouse(houses[0]);startWave(siege)
+ advance(35)
+ verify(siege.failed&&page==='lost'&&!state.finishNight&&!state.saved,'passive defense loses final night')
+ cmd('retry')
+ startWave(siege)
+ advance(10,()=>siege.enemies.some(b=>b.target==='rush'&&b.rush>.6))
+ $('drum').onclick();advance(45)
+ verify(page==='result'&&state.finishNight===6&&state.saved===3&&$('content').innerHTML.includes('无尽守营'),'rescue finale and endless option')
+ checkpoint.gold=state.gold
+}
+function endless(){
+ verify(page==='result'&&state.saved===3&&state.gold===checkpoint.gold&&state.lowFire===0,'final report and rewards persist')
+ cmd('back')
+ verify(!page&&siege.wave===7&&state.finishNight===6,'continues after rescue')
+ startWave(siege)
+ for(const b of siege.enemies)b.hp=0
+ advance(.3)
+ verify(page==='result'&&state.saved===3&&!$('content').innerHTML.includes('无尽守营'),'no duplicate rescue in endless play')
+}
+function changeGear(){
+ begin();state.weapon=3
+ show('shop');cmd('equip2')
+ verify(wield(state)===2&&state.weapon===3&&!nextWeapon(),'switch back to spear without losing axe')
+ cmd('equip3');cmd('back')
+ verify(wield(state)===3,'switch to frost axe')
+ state.held=2;siege.wave=3;siege.drum=8
+ startWave(siege)
+ const ram=siege.enemies.find(b=>b.ram)
+ Object.assign(ram,{delay:0,target:'rush',rush:.1,distance:5})
+ pos.set(ram.x,0,-2.2)
+ intercept(ram);advance(.5)
+ verify(siege.stats.stops===1&&ram.rushed,'spear user steps closer to interrupt a charging bear')
 }
 function brokenSave(){
  verify(page==='storage'&&storageIssue==='corrupt'&&hasBackup,'broken save offers backup')
@@ -450,7 +562,8 @@ function legacy(){
 const location={reload(){this.reloaded=true}}
 ;({campaign,retryCampaign,report,finishCampaign,buildTower,makeSword,skipChoice,fullPack,controls,
    premium,workerSave,workerResume,combatSave,combatResume,features,resume,legacy,
-   warning,economy,pathfinding,brokenSave,staleSave})[scenario]()
+   warning,economy,pathfinding,brokenSave,staleSave,westBridge,rescueReturn,rescueTimeout,
+   siegeBreak,breakResume,finishRescue,endless,changeGear})[scenario]()
 if(!['brokenSave','staleSave'].includes(scenario))verify(!storageIssue&&$('saveAlert').hidden!==false,'no save errors')
 `
 const source=fs.readFileSync('game.js','utf8').replace(/new T.WebGLRenderer\(.*?\)\}/,'{shadowMap:{},setSize(){},setPixelRatio(){},render(){}}}')
@@ -463,6 +576,11 @@ function run(...scenarios){
  for(const scenario of scenarios)simulate(require,storage,scenario,fps,checkpoint)
  saves.clear()
 }
+run('westBridge','rescueReturn','rescueTimeout')
+run('siegeBreak','breakResume')
+run('finishRescue','endless')
+run('changeGear')
+console.log('Expedition, charge, talents, weapons, finale and endless play OK')
 run('campaign','retryCampaign','report','finishCampaign')
 run('buildTower')
 run('makeSword')

@@ -2,17 +2,17 @@ import {gateZ,spawnZ} from './world'
 export {gateZ}
 
 // All combat timers use simulated play time. The snapshot contains no scene objects.
-function waveStats(){
- return {kills:0,wounds:0,fireLoss:0,gateLoss:0,drums:0,elapsed:0}
+function waveStats(minFire=100){
+ return {kills:0,wounds:0,fireLoss:0,gateLoss:0,drums:0,elapsed:0,stops:0,repairs:0,minFire}
 }
 export function newSiege(){
- return {version:2,wave:1,wait:60,fire:100,towers:[0,0],cool:[0,0],wall:0,gate:[0,0],
+ return {version:2,wave:1,wait:60,fire:100,towers:[0,0],cool:[0,0],wall:0,gate:[0,0],talent:0,
   active:false,failed:false,drum:0,enemies:[],shots:[],kills:0,stats:waveStats()}
 }
 function attackLimit(b,wall,gate=gateZ){return (wall?gate+.96:1.84)+(b.boss?.22:0)}
 export function restoreSiege(saved){
  const s={...newSiege(),...saved}
- s.stats={...waveStats(),...saved?.stats}
+ s.stats={...waveStats(s.fire),...saved?.stats}
  // Pre-0.15 saves contain the fallen bears but no history of damage or repairs.
  if(!saved?.stats&&s.active)s.stats.kills=s.enemies.filter(b=>b.hp===0).length
  if(saved&&!saved.version){
@@ -29,6 +29,11 @@ export function restoreSiege(saved){
 export const wallMax=s=>s.wall*65
 export const fronts=s=>s.wave===1?'北侧':s.wave===2?'南侧':'南北两侧'
 export const count=s=>Math.min(8,1+s.wave)
+export const prepTime=wave=>wave===1?60:wave<4?42:36
+export const rushTime=1.65
+export const ramSide=wave=>wave%2?-1:1
+export const ramNotice=s=>s.wave<3?'':(s.wave>=6?'双门':ramSide(s.wave)<0?'北门':'南门')+'撞门熊'
+export const repairsLeft=s=>s.active?Math.max(0,(s.talent===3?2:1)-s.stats.repairs):Infinity
 export const towerAt=i=>({x:i?3.5:-3.5,z:2.1})
 export const towerDamage=level=>[0,9,15,22][level]
 export const bearZ=b=>b.side*b.distance
@@ -38,7 +43,7 @@ export function canReach(b,player,range,s){
  if(!player||b.hp<=0||b.delay>0)return false
  const z=bearZ(b),dx=player.x-b.x,dz=player.z-z,d2=dx*dx+dz*dz
  if(d2>range*range)return false
- if(s.gate[b.side<0?0:1]>0&&b.distance>gateZ&&player.z*b.side<=gateZ){
+ if(s.gate[b.side<0?0:1]>0&&(b.distance>gateZ)!==(player.z*b.side>gateZ)){
   const crossing=b.x+dx*(b.side*gateZ-z)/dz
   if(Math.abs(crossing)<=1.72)return false
  }
@@ -47,50 +52,68 @@ export function canReach(b,player,range,s){
  return (b.x+t*dx)**2+(z+t*dz)**2>=1
 }
 export const ready=s=>s.fire<100||s.gate.some(n=>n<wallMax(s))
-export const costs=s=>[...[0,1].map(i=>[6,8,10,null][s.towers[i]]),[4,7,10,null][s.wall],ready(s)?3:null]
+export const costs=s=>[...[0,1].map(i=>[6,8,10,null][s.towers[i]]),[4,7,10,null][s.wall],ready(s)&&repairsLeft(s)?3:null]
+// Do not displace enemies already inside a breach by repairing it remotely.
+function rebuild(s,amount){
+ s.gate=s.gate.map((v,i)=>{
+  if(v===0){
+   for(const b of s.enemies)if(b.hp&&b.side===(i?1:-1)&&b.distance<gateZ)b.insideGate=true
+  }
+  return Math.min(wallMax(s),v+amount)
+ })
+}
 export function repair(s){
  s.fire=Math.min(100,s.fire+40)
- s.gate=s.gate.map(v=>Math.min(wallMax(s),v+65))
+ if(s.wall)rebuild(s,65)
 }
 export function fortify(s,i,wallet){
  const price=costs(s)[i]
  if(price==null||wallet.wood<price||s.failed)return false
  wallet.wood-=price
  if(i<2)s.towers[i]++
- else if(i===2){s.wall++;s.gate.fill(wallMax(s))}
- else repair(s)
+ else if(i===2){s.wall++;rebuild(s,wallMax(s))}
+ else{repair(s);if(s.active)s.stats.repairs++}
  return true
 }
 export function startWave(s){
  if(s.active||s.failed)return
- s.active=true;s.wait=0;s.stats=waveStats()
- const level=Math.min(10,s.wave)
+ s.active=true;s.wait=0;s.stats=waveStats(s.fire)
+ const level=Math.min(12,s.wave)
  s.enemies=Array.from({length:count(s)},(_,id)=>{
   const side=s.wave===1?-1:s.wave===2?1:id%2?1:-1
   const boss=s.wave%3===0&&id===count(s)-1
-  const max=(36+12*level)*(boss?2:1)
+  const ram=s.wave>=3&&!boss&&(id===2||id===3)&&(s.wave>=6||side===ramSide(s.wave))
+  const max=(36+12*level+Math.min(20,Math.max(0,level-1)*4))*(boss?2:1)+(ram?22:0)
   const lane=(s.wave<=2?id:Math.floor(id/2))%2
-  return {id,side,x:lane?.57:-.57,distance:spawnZ,hp:max,max,boss,delay:id*(s.wave<=2?3.1:1.85),
+  const delay=s.wave<3?id*(s.wave===1?3.1:2.7):Math.floor(id/2)*2.65+(id%2)*.65
+  return {id,side,x:lane?.57:-.57,distance:spawnZ,hp:max,max,boss,delay,ram,rushed:false,rush:0,
    speed:2*Math.min(1.95,1.07+level*.09)*(boss?.86:1),power:(6+level)*(boss?2:1),
    target:'',stun:0,windup:0,hit:0,flash:0}
  })
 }
 export function retry(s){
  if(!s.failed)return
- s.failed=false;s.fire=100;s.wait=45;s.drum=0;s.gate.fill(wallMax(s));s.cool.fill(0)
+ s.failed=false;s.fire=100;s.wait=s.prepDuration=45;s.drum=0;s.gate.fill(wallMax(s));s.cool.fill(0)
+}
+function interrupt(s,b,emit){
+ if(b.target!=='rush')return
+ b.rushed=true;b.rush=0;b.target='';s.stats.stops++
+ emit('stop',b)
 }
 export function damage(s,b,n,emit){
  if(b.hp<=0||b.delay>0)return
  b.hp=Math.max(0,b.hp-n);b.flash=.16
  emit('hit',b,n)
- if(!b.hp){s.kills++;s.stats.kills++;emit('repel',b)}
+ if(!b.hp){interrupt(s,b,emit);s.kills++;s.stats.kills++;emit('repel',b)}
 }
 export function drum(s,emit){
  if(!s.active||s.drum>0||!incoming(s).length)return false
- s.drum=12;s.stats.drums++
+ s.drum=s.talent===2?9:12;s.stats.drums++
  for(const b of incoming(s)){
+  interrupt(s,b,emit)
   damage(s,b,15,emit)
   b.stun=2;b.distance=Math.min(spawnZ,b.distance+3.1);b.windup=0;b.target='';b.hit=0
+  if(b.distance>=gateZ)b.insideGate=false
  }
  emit('drum')
  return true
@@ -99,7 +122,7 @@ function finish(s,lost,emit){
  s.active=false;s.failed=lost;s.enemies=[];s.shots=[]
  if(lost){emit('lost');return}
  const gold=8+Math.min(20,2*s.wave)
- s.wave++;s.wait=50;s.drum=0
+ s.wave++;s.wait=s.prepDuration=prepTime(s.wave);s.drum=0
  emit('clear',null,gold)
 }
 export function tick(s,dt,emit,player=null){
@@ -118,9 +141,11 @@ export function tick(s,dt,emit,player=null){
   if(b.delay>0){b.delay-=dt;continue}
   b.hit=Math.max(0,b.hit-dt);b.flash=Math.max(0,b.flash-dt)
   if(b.stun>0){b.stun=Math.max(0,b.stun-dt);continue}
-  const i=b.side<0?0:1,wall=s.gate[i]>0
+  const i=b.side<0?0:1,wall=s.gate[i]>0&&!b.insideGate
   let target='player'
+  let impact=false
   if(canReach(b,player,2.05,s)){
+   interrupt(s,b,emit)
    b.facing=Math.atan2(player.x-b.x,player.z-bearZ(b))
   }else{
    const limit=attackLimit(b,wall)
@@ -129,20 +154,30 @@ export function tick(s,dt,emit,player=null){
    for(const other of s.enemies){
     if(other.hp&&other.side===b.side&&other.x===b.x&&other.id<b.id)stop=Math.max(stop,other.distance+1.84)
    }
-   if(b.distance>stop)b.distance=Math.max(stop,b.distance-b.speed*dt)
+   if(b.ram&&!b.rushed&&stop===limit&&b.distance<=limit+3.2){
+    if(b.target!=='rush'){b.target='rush';b.rush=0;b.windup=0;emit('rush',b)}
+    b.rush+=dt
+    if(b.rush<rushTime)continue
+    b.distance=Math.max(limit,b.distance-11*dt)
+    if(b.distance>limit+.01)continue
+    b.rushed=true;b.rush=0;impact=true
+   }else{
+    if(b.target==='rush'){b.target='';b.rush=0}
+    if(b.distance>stop)b.distance=Math.max(stop,b.distance-b.speed*dt)
+   }
    if(b.distance>limit+.01){b.target='';b.windup=0;continue}
    target=wall?'gate':'fire'
   }
   // A first swipe takes 0.7s. Leaving reach cancels it without hitting the camp.
   if(target!==b.target){b.target=target;b.windup=target==='player'?.55:0}
   b.windup+=dt
-  if(b.windup>=1.25){
+  if(impact||b.windup>=1.25){
    b.windup=0;b.hit=.32
    if(target==='player')emit('wound',b,b.power+(b.boss?8:4))
    else{
-    const loss=Math.min(b.power,wall?s.gate[i]:s.fire)
+    const loss=Math.min(impact?(wall?65:30):b.power,wall?s.gate[i]:s.fire)
     if(wall){s.gate[i]-=loss;s.stats.gateLoss+=loss}
-    else{s.fire-=loss;s.stats.fireLoss+=loss}
+    else{s.fire-=loss;s.stats.fireLoss+=loss;s.stats.minFire=Math.min(s.stats.minFire??100,s.fire)}
     emit(target,b,loss)
     if(!s.fire){finish(s,true,emit);return}
    }

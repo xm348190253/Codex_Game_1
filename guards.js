@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {group,box,cyl,bake,soft,rock} from './art'
-import {bearZ,gateZ,towerAt,wallMax} from './siege'
+import {bearZ,gateZ,towerAt,wallMax,rushTime} from './siege'
 
 const ice=0xdceaff,fur=0xfffdfa,ink=0x17263b,brown=0x783e24,oak=0xbf7137,gold=0xffad2b,blue=0x1477b2
 function bear(scene){
@@ -31,6 +31,11 @@ function bear(scene){
  box(armor,0xe6482c,0,1.482,.335,1.055,.135,.36,.067)
  box(armor,gold,0,1.559,.335,.285,.081,.328,.03)
  bake(armor);bake(chest);bake(head)
+ const helm=group(head)
+ box(helm,0x405675,0,.31,.29,1.19,.44,1.18,.14)
+ box(helm,0xffb526,0,.31,.9,1.21,.18,.12,.035)
+ for(const side of [-1,1])cyl(helm,0xffdf88,side*.43,.62,.44,.16,.54,.1,6).rotation.z=-side*.56
+ bake(helm)
  const material=chest.children[0].material.clone()
  body.traverse(m=>{if(m.isMesh)m.material=material})
  const ring=new T.Mesh(new T.RingGeometry(.96,1.026,32),new T.MeshBasicMaterial({color:0xe03922,transparent:true,opacity:.78}))
@@ -46,22 +51,23 @@ function bear(scene){
   const turn=angle-root.rotation.y
   root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,(t-lastPose)*14)
   lastPose=t
-  root.scale.setScalar(b.boss?1.06:.88);armor.visible=b.boss
+  root.scale.setScalar(b.boss?1.06:b.ram?.98:.88);armor.visible=b.boss;helm.visible=!!b.ram
+  const rushing=b.target==='rush'
   const step=b.stun||b.target?0:Math.sin(t*10+b.id)
   const attack=b.hit?Math.sin(b.hit/.32*Math.PI):0
   const ready=Math.max(0,b.windup-.65)/.6,paw=dueling?ready:0
   body.position.set(0,.044*Math.abs(step)+.095*paw,attack*.32-.11*paw)
   body.rotation.z=b.stun?.12*Math.sin(t*17):.046*step+.12*paw
-  body.rotation.x=-.14*paw
+  body.rotation.x=rushing?.22+.04*Math.sin(t*30):-.14*paw
   head.rotation.x=attack*.66-ready*.36+.055*Math.sin(t*4)
   feet.forEach((m,i)=>m.rotation.x=step*[1,-1,-1,1][i]*.45-(i%2?attack*.82:0)-(i===1?paw*1.15:0))
   material.emissive.setHex(b.flash>0?0xff5221:b.stun?0x2084b0:0x000000)
-  ring.material.color.setHex(b.stun?0x44dcff:paw>.5?0xff2309:marked?0xffac19:0xeb3722)
+  ring.material.color.setHex(b.stun?0x44dcff:rushing?0xff4400:paw>.5?0xff2309:marked?0xffac19:0xeb3722)
   ring.scale.setScalar((marked?1.21+.055*Math.sin(t*11):1)+paw*.22)
-  charge.visible=dueling&&!b.stun&&b.windup>0
+  charge.visible=rushing||dueling&&!b.stun&&b.windup>0
   if(charge.visible){
    charge.material.color.setHex(paw>.6?0xff5218:0xffd458)
-   charge.geometry.setDrawRange(0,6*Math.ceil(48*b.windup/1.25))
+   charge.geometry.setDrawRange(0,6*Math.ceil(48*Math.min(1,rushing?b.rush/rushTime:b.windup/1.25)))
   }
  }}
 }
@@ -144,7 +150,7 @@ export function guardScene(scene,world){
    m.position.set(o.x+dx*u,1.97-.92*u+.51*Math.sin(u*Math.PI),o.z+dz*u)
    m.lookAt(b.x,1.05,bearZ(b))
   }
-  const elapsed=12-s.drum
+ const elapsed=(s.talent===2?9:12)-s.drum
   pulse.visible=elapsed<.8;pulse.scale.setScalar(.5+26*elapsed);pulse.material.opacity=Math.max(0,1-elapsed/.8)
  }
 }

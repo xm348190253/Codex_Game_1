@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node storage.test.cjs && node timing.test.cjs && node test.cjs 5 && node test.cjs 15 && node test.cjs 30 && node test.cjs 60 && node test.cjs 120"
+    "test": "node storage.test.cjs && node timing.test.cjs && node balance.test.cjs && node test.cjs 5 && node test.cjs 15 && node test.cjs 30 && node test.cjs 60 && node test.cjs 120"
   },
   "dependencies": {
     "esbuild": "^0.25.10",

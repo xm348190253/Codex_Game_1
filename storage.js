@@ -33,15 +33,16 @@ function validSiege(s){
  if(!record(s)||!fields(s,['active','failed'],bool)||s.active&&s.failed)return false
  if(!fields(s,['wall'],level)||!fields(s,['wave'],n=>integer(n)&&n>0)||
     !fields(s,['fire'],n=>integer(n,100))||!fields(s,['wait','drum','kills'],number)||
-    !fields(s,['prepDuration'],n=>[45,50,60].includes(n)))return false
+    !fields(s,['talent'],level)||!fields(s,['prepDuration'],n=>[36,42,45,50,60].includes(n)))return false
  if(s.towers!==undefined&&!pair(s.towers,level)||s.cool!==undefined&&!pair(s.cool,number)||
     s.gate!==undefined&&!pair(s.gate,n=>integer(n,195)))return false
- if(s.stats!==undefined&&(!record(s.stats)||
+ if(s.stats!==undefined&&(!record(s.stats)||!fields(s.stats,['stops','repairs'],n=>integer(n))||!fields(s.stats,['minFire'],n=>integer(n,100))||
    !['kills','wounds','fireLoss','gateLoss','drums','elapsed'].every(k=>number(s.stats[k]))))return false
  const {enemies=[],shots=[]}=s
  if(!Array.isArray(enemies)||enemies.length>8||!Array.isArray(shots))return false
  if(!enemies.every((b,i)=>{
-  if(!record(b)||![-1,1].includes(b.side)||!number(b.distance)||!number(b.speed))return false
+  if(!record(b)||![-1,1].includes(b.side)||!number(b.distance)||!number(b.speed)||
+     !fields(b,['ram','rushed','insideGate'],bool)||!fields(b,['rush'],number))return false
   if(!s.active&&b.hp===undefined)return true
   return b.id===i&&number(b.hp)&&b.hp<=b.max&&number(b.max)&&b.max>0&&
    Number.isFinite(b.x)&&Number.isFinite(b.delay)&&b.speed>0&&b.power>0&&
@@ -56,7 +57,9 @@ function valid(data){
  const stage=data.stage??0
  return fields(data,['stage'],n=>integer(n,5))&&
   fields(data,['axe','bag','boot','weapon'],level)&&fields(data,['hp'],n=>integer(n,100))&&
-  fields(data,['gold','total','feasts','result','repairedWave'],n=>integer(n))&&
+  fields(data,['gold','total','feasts','result','repairedWave','saved','finishNight','rescueNight','rescueWave'],n=>integer(n))&&
+  fields(data,['held'],n=>integer(n,data.weapon??0))&&fields(data,['lowFire'],n=>integer(n,100))&&
+  fields(data,['kit','carrying'],bool)&&
   fields(data,['wood'],n=>integer(n,10+6*(data.bag??0)))&&
   fields(data,['paid'],n=>integer(n,siteCost[stage]-1))&&
   fields(data,['muted','started','firstChoice'],bool)&&
