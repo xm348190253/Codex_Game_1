@@ -1,22 +1,63 @@
 import {plots} from './world'
-import {costs,fortify,ready,repair,canReach,incoming,bearZ,damage} from './siege'
+import {costs,fortify,ready,repair,canReach,incoming,bearZ,damage,frost} from './siege'
+import {pay,towerLock,towerReady} from './towers'
 
 export const weapons=[
  {name:'伐木斧',icon:'axe',damage:10,reach:2.08,period:.71,price:0,tip:'靠近敌人自动攻击'},
  {name:'木剑',icon:'sword',damage:16,reach:2.24,period:.51,price:6,tip:'快速连击，适合单挑'},
  {name:'硬木长矛',icon:'spear',damage:23,reach:3.1,period:.68,price:8,tip:'穿刺直线上的第二只熊，造成 80% 伤害'},
- {name:'霜纹战斧',icon:'frost',damage:32,reach:2.55,period:.72,price:10,tip:'横扫近身敌人，最多额外命中两只，各受 60% 伤害'}
+ {name:'霜纹战斧',icon:'frost',damage:32,reach:2.55,period:.72,price:10,tip:'横扫近身敌人，最多额外命中两只，各受 60% 伤害'},
+ {name:'弓箭',icon:'bow',damage:19,reach:13,period:.58,price:8,skill:'箭雨',tip:'自动射击远处敌人，箭雨齐射射程内所有敌人'},
+ {name:'冰霜法杖',icon:'staff',damage:17,reach:10,period:.69,price:10,skill:'冰封',tip:'减速 50%，三次命中冻结。冰封可立即冻结范围内所有敌人'}
 ]
+export const gearCost={wood:6,stone:4,gold:18}
+export const owns=(p,id)=>id>=0&&id<=3?id<=p.weapon:id===4?p.bow:id===5&&p.staff
+export const evolved=(p,id)=>!!(p.forged&(1<<id))
+export const powerOf=(p,id)=>Math.round(weapons[id].damage*(evolved(p,id)?1.5:1))
+export function forge(p,id){
+ if(!owns(p,id)||!id||evolved(p,id)||!pay(p,gearCost))return false
+ p.forged|=1<<id
+ return true
+}
+export function craftRanged(p,id){
+ if(![4,5].includes(id)||owns(p,id)||!pay(p,{wood:weapons[id].price}))return false
+ p[weapons[id].icon]=true
+ p.held=id
+ return true
+}
+export function rangedTargets(s,pos,id){
+ const w=weapons[id]
+ const dist=b=>Math.hypot(b.x-pos.x,bearZ(b)-pos.z)
+ return incoming(s).filter(b=>dist(b)<=w.reach).sort((a,b)=>dist(a)-dist(b))
+}
+export function shoot(p,pos,foe,id,skill=false){
+ const s=p.siege
+ s.shots.push({weapon:id,x:pos.x,z:pos.z,kind:id===4?'arrow':'ice',t:0,
+  damage:Math.round(powerOf(p,id)*(skill?2:1)),target:foe.id})
+}
+export function castSkill(p,pos,emit){
+ const id=wield(p),s=p.siege
+ if(!s.active||s.skill||!pos||id<4)return false
+ const targets=rangedTargets(s,pos,id)
+ if(!targets.length)return false
+ s.skill=10
+ for(const b of targets){
+  if(id===4)shoot(p,pos,b,id,true)
+  else{frost(b,2.8);damage(s,b,powerOf(p,id),emit)}
+ }
+ emit('skill',targets[0],id)
+ return true
+}
 export const talents=[
- ['sword','猎手','对头熊和撞门熊的近战伤害提高 40%'],
+ ['sword','猎手','对头熊、撞门熊和猫首领及其卫士的近战伤害提高 40%'],
  ['drum','急鼓','战鼓冷却从 12 秒缩短至 9 秒'],
  ['hammer','巧匠','每夜可用木材维修两次，仍需每次 3 木']
 ]
 export const wield=p=>p.held??p.weapon
-export function strike(s,pos,foe,id,emit){
+export function strike(s,pos,foe,id,emit,power=weapons[id].damage){
  const w=weapons[id]
  if(!canReach(foe,pos,w.reach,s))return
- const hit=(b,scale)=>damage(s,b,Math.round(w.damage*scale*(s.talent===1&&(b.boss||b.ram)?1.4:1)),emit)
+ const hit=(b,scale)=>damage(s,b,Math.round(power*scale*(s.talent===1&&(b.boss||b.ram)?1.4:1)),emit)
  hit(foe,1)
  if(id<2)return
  const dx=foe.x-pos.x,dz=bearZ(foe)-pos.z,d=Math.hypot(dx,dz)
@@ -51,6 +92,7 @@ export function weaponLock(p){
  return ''
 }
 export function defenseLock(p,i){
+ if(i<2)return towerLock(p,i)
  if(i>=3)return ''
  const lv=i===2?p.siege.wall:p.siege.towers[i]
  if(lv===1&&p.stage<2)return '需建成保暖帐篷'
@@ -60,7 +102,7 @@ export function defenseLock(p,i){
 export const canHireRepair=p=>p.stage>=3&&p.gold>=repairGold&&p.repairedWave!==p.siege.wave&&ready(p.siege)
 export function buyDefense(p,i){
  const s=p.siege
- if(s.failed||!Number.isInteger(i)||i<0||i>5)return false
+ if(s.failed||!Number.isInteger(i)||i<2||i>5)return false
  if(i===3&&stocked(p)){
   if(!fortify(s,i,{wood:p.reserve}))return false
   p.reserve=0
@@ -77,7 +119,8 @@ export function buyDefense(p,i){
  return true
 }
 export function affordable(p){
- return costs(p.siege).some((n,i)=>n!=null&&(n<=p.wood||i===3&&stocked(p))&&!defenseLock(p,i))||canHireRepair(p)||!!p.kit&&ready(p.siege)
+ return p.siege.towers.some((lv,i)=>lv?towerReady(p,i):p.wood>=6)||
+  costs(p.siege).some((n,i)=>i>=2&&n!=null&&(n<=p.wood||i===3&&stocked(p))&&!defenseLock(p,i))||canHireRepair(p)||!!p.kit&&ready(p.siege)
 }
 export function dayPhase(s){
  if(s.active||s.failed)return {id:'night',name:'夜晚',progress:1}

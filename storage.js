@@ -8,16 +8,18 @@ const pair=(xs,test)=>Array.isArray(xs)&&xs.length===2&&xs.every(test)
 const fields=(o,names,test)=>names.every(k=>o[k]===undefined||test(o[k]))
 const bool=x=>typeof x==='boolean'
 
-// Save format v1. The forest has 18 fixed trees and at most 1,250 random ones.
+// World v2 adds mine timers and a wider coordinate range. Preserve the v1
+// validation envelope for tree IDs, including older sparse snapshots.
 const siteCost=[6,12,20,30,42,30]
 const treeId=id=>integer(id,1267)
-const inMap=p=>Number.isFinite(p.x)&&Math.abs(p.x)<=23.6&&Number.isFinite(p.z)&&Math.abs(p.z)<=21.5
+const inMap=(p,v)=>Number.isFinite(p.x)&&Math.abs(p.x)<=(v===1?23.6:34)&&Number.isFinite(p.z)&&Math.abs(p.z)<=(v===1?21.5:31)
 function validWorld(w,stage,enemyCount){
- if(!record(w)||!inMap(w)||w.v!==1)return false
+ if(!record(w)||![1,2].includes(w.v)||!inMap(w,w.v))return false
+ if(w.v===2&&(!Array.isArray(w.mines)||w.mines.length!==6||!w.mines.every(n=>number(n)&&n<=35)))return false
  if(!number(w.attackClock)||!number(w.healing)||w.healing>=1)return false
  if(w.prey!=null&&!integer(w.prey,enemyCount-1))return false
  if(!Array.isArray(w.workers)||w.workers.length!==Math.min(2,stage))return false
- if(!w.workers.every(p=>record(p)&&inMap(p)&&integer(p.wood,3)&&
+ if(!w.workers.every(p=>record(p)&&inMap(p,w.v)&&integer(p.wood,3)&&
     number(p.swing)&&p.swing<1&&(p.tree==null||treeId(p.tree))))return false
  if(!Array.isArray(w.trees)||w.trees.length>1268)return false
  const seen=new Set()
@@ -34,22 +36,31 @@ function validSiege(s){
  if(!fields(s,['wall'],level)||!fields(s,['wave'],n=>integer(n)&&n>0)||
     !fields(s,['fire'],n=>integer(n,100))||!fields(s,['wait','drum','kills'],number)||
     !fields(s,['talent'],level)||!fields(s,['prepDuration'],n=>[36,42,45,50,60].includes(n)))return false
- if(s.towers!==undefined&&!pair(s.towers,level)||s.cool!==undefined&&!pair(s.cool,number)||
+ const slots=(xs,test)=>Array.isArray(xs)&&xs.length===4&&xs.every(test)
+ if(s.towers!==undefined&&!slots(s.towers,n=>integer(n,4))&&!pair(s.towers,level)||
+    s.cool!==undefined&&!slots(s.cool,number)&&!pair(s.cool,number)||
+    !fields(s,['survey'],n=>n===-1||integer(n,3))||!fields(s,['skill'],number)||
+    !fields(s,['types','branches'],xs=>slots(xs,n=>integer(n,2)))||
+    s.branches?.some((v,i)=>v&&s.towers?.[i]!==4)||
     s.gate!==undefined&&!pair(s.gate,n=>integer(n,195)))return false
  if(s.stats!==undefined&&(!record(s.stats)||!fields(s.stats,['stops','repairs'],n=>integer(n))||!fields(s.stats,['minFire'],n=>integer(n,100))||
    !['kills','wounds','fireLoss','gateLoss','drums','elapsed'].every(k=>number(s.stats[k]))))return false
  const {enemies=[],shots=[]}=s
- if(!Array.isArray(enemies)||enemies.length>8||!Array.isArray(shots))return false
+ if(!Array.isArray(enemies)||enemies.length>10||!Array.isArray(shots))return false
  if(!enemies.every((b,i)=>{
   if(!record(b)||![-1,1].includes(b.side)||!number(b.distance)||!number(b.speed)||
-     !fields(b,['ram','rushed','insideGate'],bool)||!fields(b,['rush'],number))return false
+     !fields(b,['ram','rushed','insideGate','mini'],bool)||!fields(b,['rush','slow','frozen','cast'],number)||
+     !fields(b,['chill','casts'],n=>integer(n,2))||!fields(b,['cat'],n=>n===5||n===10)||
+     b.cast>0&&(!b.cat||!integer(b.casts,1)||b.mini))return false
   if(!s.active&&b.hp===undefined)return true
   return b.id===i&&number(b.hp)&&b.hp<=b.max&&number(b.max)&&b.max>0&&
    Number.isFinite(b.x)&&Number.isFinite(b.delay)&&b.speed>0&&b.power>0&&
    ['power','stun','windup','hit','flash'].every(k=>number(b[k]))&&
    (b.target!=='player'||Number.isFinite(b.facing))
  }))return false
- return shots.every(a=>record(a)&&integer(a.target,enemies.length-1)&&integer(a.tower,1)&&
+ return shots.every(a=>record(a)&&integer(a.target,enemies.length-1)&&
+  (a.weapon===undefined?integer(a.tower,3):[4,5].includes(a.weapon)&&inMap(a,2))&&
+  fields(a,['kind'],k=>['arrow','ice','shell'].includes(k))&&fields(a,['branch'],n=>integer(n,2))&&
   number(a.t)&&a.t<=1&&number(a.damage))
 }
 function valid(data){
@@ -58,7 +69,9 @@ function valid(data){
  return fields(data,['stage'],n=>integer(n,5))&&
   fields(data,['axe','bag','boot','weapon'],level)&&fields(data,['hp'],n=>integer(n,100))&&
   fields(data,['gold','total','feasts','result','repairedWave','saved','finishNight','rescueNight','rescueWave'],n=>integer(n))&&
-  fields(data,['held'],n=>integer(n,data.weapon??0))&&fields(data,['lowFire'],n=>integer(n,100))&&
+  fields(data,['stone'],n=>integer(n))&&fields(data,['bow','staff'],bool)&&
+  fields(data,['forged'],n=>integer(n,62)&&!(n&1))&&
+  fields(data,['held'],n=>integer(n,data.weapon??0)||n===4&&data.bow||n===5&&data.staff)&&fields(data,['lowFire'],n=>integer(n,100))&&
   fields(data,['kit','carrying','talentDue'],bool)&&fields(data,['reserve'],level)&&
   fields(data,['wood'],n=>integer(n,10+6*(data.bag??0)))&&
   fields(data,['paid'],n=>integer(n,siteCost[stage]-1))&&

@@ -10,7 +10,7 @@ const clamp=T.MathUtils.clamp
 
 // Only this adapter owns GPU resources. Keep position, camera projection,
 // timing and all gameplay decisions in the shared game loop.
-export function createGraphics(canvas,world,siege,trees,houses){
+export function createGraphics(canvas,world,siege,trees,houses,mines){
  let renderer
  try{renderer=new Device({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
  catch(e){document.body.innerHTML='<p style="color:#173554;text-align:center">需要支持 WebGL 2 的浏览器。请开启硬件加速后，用 Chrome 或 Edge 打开游戏。</p>';throw e}
@@ -34,6 +34,17 @@ export function createGraphics(canvas,world,siege,trees,houses){
   renderer.setPixelRatio(Math.min(devicePixelRatio,lowDetail?1:1.8,(lowDetail?1300:2100)/Math.max(width,height)));renderer.setSize(width,height)
  }
  landscape(scene)
+ const deposits=mines.map(({x,z})=>{
+  const pile=group(scene,x,0,z)
+  rock(pile,0x46617e,0,.25,0,.94,.57,.82)
+  for(const i of [-1,0,1]){
+   rock(pile,0x8ca8c1,i*.46,.49,0,.43,i?.43:.72,.54)
+   const gem=rock(pile,i?0x2aceed:0x7bfbff,i*.33,i?.8:1.14,.19,.23,.55,.23)
+   gem.rotation.z=-i*.48
+  }
+  bake(pile)
+  return pile
+ })
  const campfire=group(scene),fire=firepit(campfire),plot=construction(scene),chimneys=[]
  function house(id,x,z,angle){
   const g=group(scene,x,0,z)
@@ -71,6 +82,7 @@ export function createGraphics(canvas,world,siege,trees,houses){
  const snowGeo=new T.BufferGeometry();snowGeo.setAttribute('position',new T.BufferAttribute(flakes,3))
  const snowfall=new T.Points(snowGeo,new T.PointsMaterial({color:0xffffff,size:3,transparent:true,opacity:.82,depthWrite:false}));snowfall.frustumCulled=false;scene.add(snowfall)
  function effects(dt,time,pos,cx,cz){
+  deposits.forEach((g,i)=>g.scale.y=mines[i].wait?.16:1)
   fire(time)
   campfire.visible=!siege.failed
   for(let i=tosses.length-1;i>=0;i--){

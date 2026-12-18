@@ -77,6 +77,9 @@ async function test(){
  assert.deepEqual(fresh.issues,[['invalid',false]])
 
  for(const raw of ['{','null','42','[]','{"__proto__":{"stage":2}}',
+   '{"stone":-1}','{"held":4,"staff":true}','{"bow":1}','{"forged":1}',
+   '{"siege":{"types":[0,0,3,0]}}','{"siege":{"branches":[0,0,1,0],"towers":[0,0,3,0]}}',
+   '{"siege":{"survey":4}}','{"siege":{"skill":-1}}','{"siege":{"cool":[0,0,0,-0.2]}}',
    '{"stage":99}','{"weapon":10}','{"hp":-1}','{"siege":{"gate":[1]}}',
    '{"weapon":1,"held":2}','{"kit":1}','{"carrying":0}','{"rescueWave":-1}','{"siege":{"talent":6}}',
    '{"reserve":4}','{"reserve":-1}','{"reserve":1.5}','{"talentDue":1}',

@@ -1,5 +1,6 @@
 import {icon} from './icons'
-import {count,fronts,ready,ramNotice,wallMax} from './siege'
+import {count,fronts,ready,ramNotice,wallMax,cats,forecast} from './siege'
+import {pads} from './towers'
 import {talents} from './progression'
 
 // Prefer enemies within the camp approaches, then the next one due to spawn.
@@ -24,12 +25,13 @@ export function firstNight(p){
   if(next?.target==='rush')return [side+'即将冲撞',s.drum>0?'点击近身拦截':'快敲战鼓打断！',s.drum>0?'intercept':'drum']
   return ['守住篝火',side+' · 点击迎击'+(s.drum>0||next?.delay>0?'':'，可敲鼓'),'intercept']
  }
- if(s.wait<=10)return ['准备迎战',fronts(s)+' '+count(s)+' 只 · 前往布防','rally']
+ if(s.wait<=10)return [cats[s.wave]?cats[s.wave].name+'来袭':'准备迎战',fronts(s)+' '+count(s)+' 只 · 前往布防','rally']
+ if(s.survey>=0)return ['勘察'+pads[s.survey].name,wood<6?'继续伐木 · '+wood+' / 6':'点击前往 · 建塔需 6 木',wood<6?'tree':'survey']
  if(p.rescueNight&&!p.finishNight)return [s.wave===p.rescueNight?'救援队今夜抵达':'接应救援队','守至第 '+p.rescueNight+' 夜 · 布防','defense']
  if(s.wave!==1)return null
  if(!s.towers.some(Boolean)){
-  if(weapon)return ['守住第一晚','近身自动攻击 · 敲鼓击退','defense']
-  if(stage)return ['建一座弩塔',wood>=6?'点击布防 · 6 木':'继续伐木 · '+wood+' / 6',wood>=6?'defense':'tree']
+  if(weapon||p.bow||p.staff)return ['守住第一晚','自动攻击 · 敲鼓击退','defense']
+  if(stage)return ['勘察塔位',wood>=6?'点击布防 · 6 木':'继续伐木 · '+wood+' / 6',wood>=6?'defense':'tree']
   if(p.paid)return null
   if(wood>=6)return ['守住第一晚','分配第一批木材','choice']
   return ['守住第一晚','点击伐木 · '+wood+' / 6','tree']
@@ -41,7 +43,7 @@ export function firstNight(p){
 
 export function choicePanel(action){
  const options=[
-  ['fort0','tower','建西弩塔','自动射击，守住篝火'],
+  ['survey0','tower','勘察西哨','到场选塔，自动射击'],
   ['weapon','sword','做木剑','攻击 10 → 16，近身迎敌'],
   ['go','hammer','建伐木场','送到工地，招募伐木工']
  ]
@@ -56,7 +58,7 @@ export function reportPanel(p,action){
  const title=finale?'救援队抵达！':'第 '+wave+' 夜 · '+(lost?'篝火熄灭了':'守住营地！')
  const metrics=[['击退',st.kills+' 只'],['用时',Math.ceil(st.elapsed)+' 秒'],['战鼓',st.drums+' 次'],
   ['人物受伤',st.wounds],['篝火损失',st.fireLoss],['拒马损失',st.gateLoss]]
- const advice=!s.towers.some(Boolean)?'先用 6 根木材建弩塔，自动射击熊群。':
+ const advice=!s.towers.some(Boolean)?'接取塔位任务，到场后用 6 木建塔。':
   !s.wall?'用 4 根木材建拒马，让弩塔多射几轮。':'熊群聚集时敲鼓，拒马破损时点防御修复。'
  return '<div class="medal">'+icon(lost?'bear':'crest')+'</div>'+
   '<h2>'+title+'</h2>'+
@@ -64,7 +66,8 @@ export function reportPanel(p,action){
   (lost?'<p>建筑和物资已保留，重燃后有 45 秒备战。</p>':'<div class="prize">'+icon('gold')+' +'+p.result+' <small>已入账</small></div>')+
   '<div class="metrics">'+metrics.map(([label,n])=>'<div>'+label+'<strong>'+n+'</strong></div>').join('')+'</div>'+
   (st.stops?'<small>打断冲撞 '+st.stops+' 次</small>':'')+
-  '<p class="forecast">'+(lost?'重试':'下一夜')+' · '+fronts(s)+' '+count(s)+' 只北极熊'+(s.wave%3===0?'，含头熊':'')+'</p>'+
+  '<p class="forecast">'+(lost?'重试':'下一夜')+' · '+forecast(s)+'</p>'+
+  (cats[s.wave]?'<p>首领会召唤'+cats[s.wave].guard+'，可用冰霜法杖拖延。</p>':'')+
   (s.wave===2?'<p>西桥外有人求救，天黑前护送回营可获得维修包。</p>':'')+
   (s.wave>=3?'<p>'+ramNotice(s)+' · 看到蓄力后敲鼓或贴身拦截</p>':'')+
   (wave===3&&!lost&&!s.talent?'<p>已解锁专长，继续后可三选一。</p>':'')+
@@ -101,6 +104,6 @@ export function medalPanel(p,action){
  return '<h2>营地勋章</h2><p class="forecast">已点亮 '+n+' / '+medals.length+'　·　西桥救援 '+travellers+' 人</p>'+
   '<div class="medalGrid">'+medals.map(([id,title,goal,earned])=>
    '<div class="'+(earned?'earned':'locked')+'">'+icon(id)+'<strong>'+title+'</strong><small>'+(earned?'✓ 已获得':goal)+'</small></div>').join('')+'</div>'+
-  '<p>已守住 '+nights+' 夜　·　击退 '+p.siege.kills+' 只熊<br>累计采集 '+p.total+' 木　·　庆典 '+p.feasts+' 次</p>'+
+  '<p>已守住 '+nights+' 夜　·　击退 '+p.siege.kills+' 个敌人<br>累计采集 '+p.total+' 木　·　庆典 '+p.feasts+' 次</p>'+
   action('pause','返回暂停','secondary')+action('back','继续游戏')
 }

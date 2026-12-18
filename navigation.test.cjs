@@ -10,7 +10,8 @@ const {createNavigation,treeLayout,riverX,home,plots,bridge,sledPoint,pathOverBr
 const trees=treeLayout(riverX)
 // 0.17 saves reference the original trees by ID. Verify the complete forest,
 // including scale and appearance, without requiring Git or any graphics setup.
-const layout=JSON.stringify(trees.map(t=>[t.id,t.x,t.z,t.s,t.variant]))
+const layout=JSON.stringify(trees.slice(0,217).map(t=>[t.id,t.x,t.z,t.s,t.variant]))
+assert.ok(trees.length>400)
 assert.equal(createHash('sha256').update(layout).digest('hex'),'66fe9432710f9bef8eec81c5caed6631dbfa0a4968a7c7bacd3beb6a35266c33')
 const houses=[{...home,id:0}]
 const {nearest,blocked,route,invalidate}=createNavigation(trees,houses)
@@ -43,3 +44,10 @@ assert.ok(path.every(n=>!blocked(n.x,n.z)))
 const fire=route(p,{x:0,z:0},.28)
 assert.ok(Math.hypot(fire[0].x,fire[0].z)<=1.48&&fire.every(n=>!blocked(n.x,n.z)))
 console.log('Forest IDs, nearest target, live obstacles, bridge and campfire routes OK')
+for(const [j,[x,z]] of plots.entries())if(j>0)houses.push({x,z,id:j+1})
+for(const start of [p,...api.exports.quarries])for(const goal of api.exports.quarries){
+ if(start===goal)continue
+ const path=route(start,goal,1.02)
+ assert.ok(path.length&&dist(path[0],goal)<=1.02&&path.every(n=>!blocked(n.x,n.z)))
+}
+console.log('All quarry routes reachable after village completion')

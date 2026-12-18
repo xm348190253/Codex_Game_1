@@ -2,12 +2,14 @@ import {createGraphics} from '#graphics'
 import {treeLayout} from './tree-layout'
 import {createNavigation} from './navigation'
 import {icon} from './icons'
-import {restoreSiege,fronts,count,towerDamage,towerAt,gateZ,wallMax,bearZ,incoming,costs,startWave,retry,drum,tick,canReach,ready,repairsLeft,ramNotice} from './siege'
-import {mapX,mapZ,home,riverX,bridgeZ} from './world'
+import {restoreSiege,fronts,forecast,cats,catIn,gateZ,wallMax,bearZ,incoming,costs,startWave,retry,drum,tick,canReach,ready,repairsLeft,ramNotice} from './siege'
+import {mapX,mapZ,home,riverX,bridgeZ,inCamp,quarries} from './world'
+import {pads,towerName,survey,buildTowerAt,advanceTower,atPad} from './towers'
+import {arsenal,minePanel,towerRows,towerPanel} from './equipment'
 import {fixedClock} from './clock'
 import {openStorage} from './storage'
 import {firstNight,nextEnemy,choicePanel,reportPanel,talentPanel,gateLabel,medalPanel} from './journey'
-import {tasks,upgrades,weapons,weaponLock,defenseLock,affordable,buyDefense,canMend,reserveSize,stocked,canHireRepair,repairGold,dayPhase,strike,talents,wield} from './progression'
+import {tasks,upgrades,weapons,weaponLock,craftRanged,forge,owns,evolved,powerOf,rangedTargets,shoot,castSkill,defenseLock,affordable,buyDefense,canMend,reserveSize,stocked,canHireRepair,repairGold,dayPhase,strike,talents,wield} from './progression'
 import {signal,completeNight,rescueOpen,rescueETA,sledPoint,refuge,hauling,pathOverBridge,collect} from './rescue'
 const $=id=>document.getElementById(id),clamp=(a,min,max)=>Math.max(min,Math.min(a,max))
 const storage='cedar-camp-v1'
@@ -18,17 +20,17 @@ const store=openStorage(storage,(type,backup)=>{
  else $('saveAlert').hidden=false
  if(uiReady&&storageIssue)show('storage')
 })
-const state={stage:0,paid:0,wood:0,gold:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0,hp:maxHp,weapon:0,resting:null}
+const state={stage:0,paid:0,wood:0,stone:0,gold:0,bow:false,staff:false,forged:0,axe:0,bag:0,boot:0,muted:false,total:0,feasts:0,hp:maxHp,weapon:0,resting:null}
 Object.assign(state,{lowFire:100,reserve:0,saved:0,rescueWave:0,rescueNight:0,finishNight:0,carrying:false,kit:false},store.data)
 const siege=state.siege=restoreSiege(state.siege)
 signal(state)
 state.lowFire=Math.min(state.lowFire,siege.fire)
 if(!rescueOpen(state))state.carrying=false
-state.started??=!!(state.total||state.stage||state.resting!=null||siege.active||siege.wave>1||siege.wait<60)
+state.started??=!!(state.stone||state.total||state.stage||state.resting!=null||siege.active||siege.wave>1||siege.wait<60)
 state.firstChoice??=!!(state.stage||state.weapon||siege.towers.some(Boolean)||siege.wave>1)
 if(!Number.isSafeInteger(state.result)||state.result<1||siege.active||siege.failed)state.result=0
 state.talentDue=!!(siege.wave===4&&!siege.talent&&!siege.active&&(state.talentDue||state.result))
-const equipped=()=>weapons[wield(state)],nextWeapon=()=>weapons[state.weapon+1]
+const equipped=()=>weapons[wield(state)],nextWeapon=()=>state.weapon<3?weapons[state.weapon+1]:null
 const canUpgrade=()=>!!nextWeapon()&&!weaponLock(state)&&state.wood>=nextWeapon().price
 function upgradeWeapon(){
  if(!canUpgrade())return
@@ -50,6 +52,8 @@ const cost=([id,,,n])=>n*(state[id]+1)
 const stageDone=()=>state.stage===5
 const workerLimit=()=>task()[3]-3
 let time=0,page='',destination=null,guideTree=null,aimTree=null,toastTime=0,delivery=0,stepTime=0,hits=0,ac
+let post=0,mine=null,mining=0,surveyArmed=false
+const mines=quarries.map(q=>({...q,wait:0}))
 let deliveryIntent='',stationary=0
 const keys=new Set()
 let pointer=null,stick={x:0,z:0}
@@ -71,7 +75,7 @@ function fly(x,z,msg){
  place(d,x,2.05,z);setTimeout(()=>d.remove(),1050)
 }
 function offerChoice(){
- return !state.firstChoice&&!state.stage&&!state.paid&&!state.weapon&&!siege.towers.some(Boolean)&&
+ return !state.firstChoice&&!state.stage&&!state.paid&&!state.weapon&&siege.survey<0&&!siege.towers.some(Boolean)&&
   siege.wave===1&&!siege.active&&!siege.failed&&state.wood>=6
 }
 function updateMission(){
@@ -83,6 +87,7 @@ function updateMission(){
 }
 function sync(){
  $('wood').innerHTML=icon('wood')+state.wood+'<small>/ '+capacity()+'</small>'
+ $('stone').innerHTML=icon('stone')+state.stone+'<small>采石</small>'
  $('gold').innerHTML=icon('gold')+state.gold
  $('level').textContent='Lv.'+(state.stage+1)
  $('progress').innerHTML=Array.from({length:6},(_,i)=>'<i class="'+(state.stage>=i?'on':'')+'"></i>').join('')
@@ -92,7 +97,7 @@ function sync(){
  $('shop').classList.toggle('ready',canUpgrade()||siege.wave>=4&&!siege.talent||upgrades.some(u=>state[u[0]]<3&&state.gold>=cost(u)))
  $('defend').classList.toggle('ready',affordable(state))
  $('weapon').classList.toggle('ready',canUpgrade())
- $('weapon').innerHTML=icon(w.icon)+'<span>'+w.name+'<small>攻击 '+w.damage+'</small></span>'
+ $('weapon').innerHTML=icon(w.icon)+'<span>'+w.name+(evolved(state,wield(state))?'★':'')+'<small>攻击 '+powerOf(state,wield(state))+'</small></span>'
  updateHealth()
  $('sound').innerHTML=icon(state.muted?'mute':'sound')
  const [,x,z]=task();plot.root.position.set(x,0,z);plot.root.visible=!stageDone()
@@ -131,38 +136,35 @@ function show(name){
  }else if(page==='full'){
   s='<div class="medal">'+icon('wood')+'</div><h2>背包已满</h2><p>已保留 '+state.wood+' 根木材。想把它们用在哪里？</p>'+
    action('shop','升级武器','secondary')+action('defense','防御','secondary')+action('go','交付')
+ }else if(page==='tower'){
+  s=towerPanel(state,post,pos,action)
+ }else if(page==='mines'){
+  s=minePanel(state,mines,pos,action)
  }else if(page==='defense'){
   const prices=costs(siege)
-  const rows=['西弩塔','东弩塔','南北拒马','修复营地'].map((label,i)=>{
-   const lv=i<2?siege.towers[i]:siege.wall,price=prices[i]
-   const next=lv>0&&lv<3?'升级后':''
-   const hint=i<2?next+'每发 '+towerDamage(Math.min(lv+1,3))+' 伤害':i===2?next+'每侧 '+Math.min(3,lv+1)*65+' 耐久':'篝火 +40 · 拒马各 +65'+(siege.active?'<br>今夜剩 '+repairsLeft(siege)+' 次':'')
-   const lock=defenseLock(state,i)
-   const inStock=i===3&&stocked(state)
-   const done=i!==3?'满级':ready(siege)?'次数用尽':'完好'
-   return '<div class="row">'+icon(['tower','tower','wall','hammer'][i])+'<div>'+label+(i<3&&lv?' Lv.'+lv:'')+'<small>'+(lock||hint)+'</small></div>'+action('fort'+i,price==null?done:inStock?'用库存':(i===3?'修复':lv?'升级':'建造')+icon('wood')+price,'',!!lock||price==null||!inStock&&price>state.wood)+'</div>'
+  const rows=['南北拒马','修复营地'].map((label,j)=>{
+   const i=j+2,lv=siege.wall,price=prices[i]
+   const hint=j===0?(lv>0&&lv<3?'升级后':'')+'每侧 '+Math.min(3,lv+1)*65+' 耐久':'篝火 +40 · 拒马各 +65'+(siege.active?'<br>今夜剩 '+repairsLeft(siege)+' 次':'')
+   const lock=defenseLock(state,i),inStock=j===1&&stocked(state)
+   const done=j===0?'满级':ready(siege)?'次数用尽':'完好'
+   return '<div class="row">'+icon(j?'hammer':'wall')+'<div>'+label+(!j&&lv?' Lv.'+lv:'')+'<small>'+(lock||hint)+'</small></div>'+action('fort'+i,price==null?done:inStock?'用库存':(j?'修复':lv?'升级':'建造')+icon('wood')+price,'',!!lock||price==null||!inStock&&price>state.wood)+'</div>'
   }).join('')
   const hired=state.repairedWave===siege.wave
   const gates=siege.wall?'<br>北门 '+siege.gate[0]+'/'+wallMax(siege)+'　·　南门 '+siege.gate[1]+'/'+wallMax(siege):''
-  s='<h2>营地防御</h2><p id="defenseInfo">木材 '+state.wood+'　·　金币 '+state.gold+'　·　篝火 '+siege.fire+'/100'+gates+'</p>'+
+  s='<h2>营地防御</h2><p id="defenseInfo">木材 '+state.wood+' · 石头 '+state.stone+' · 金币 '+state.gold+' · 篝火 '+siege.fire+'/100'+gates+'</p>'+
    (state.stage?'<div class="stockpile">'+icon('wood')+' 维修库 '+state.reserve+' / 3 · '+(stocked(state)?'下次木材维修优先用库存':'工地备料后由工人补充')+'</div>':'')+rows+
    (state.stage>=3?'<div class="row">'+icon('gold')+'<div>工匠抢修<small>同等修复 · 每波一次</small></div>'+action('fort4',hired?'本波已用':!ready(siege)?'完好':'抢修'+icon('gold')+repairGold,'',!canHireRepair(state))+'</div>':'')+
    (state.kit?'<div class="row">'+icon('sled')+'<div>救援维修包<small>额外修复一次</small></div>'+action('fort5',ready(siege)?'免费维修':'完好','',!ready(siege))+'</div>':'')+
-   '<p>第 '+siege.wave+' 波 · '+fronts(siege)+' · '+count(siege)+' 只北极熊'+(siege.wave%3===0?'（含头熊）':'')+'<br>'+
+   towerRows(state,action)+'<p>第 '+siege.wave+' 波 · '+forecast(siege)+'<br>'+
    (siege.wave>=3?ramNotice(siege)+' · 蓄力时敲鼓或贴身拦截':'点熊追击，近身自动攻击，回屋疗伤。')+'<br>夜间木材维修限 '+(siege.talent===3?2:1)+' 次，白天不限。</p>'+
-   action('lumber','去伐木','secondary')+action('intercept',siege.active?'迎击熊群':'提前迎战')
+   action('lumber','去伐木','secondary')+action('intercept',siege.active?'迎击敌人':'提前迎战')
  }else if(page==='lost'||page==='result'){
   s=reportPanel(state,action)
  }else if(page==='plans'){
   const goal=state.finishNight?'已完成接应 · 无尽守营':state.rescueNight?'灯塔已亮 · 守住第 '+state.rescueNight+' 夜接应救援队':'点亮灯塔，再守一夜 · 最早第 6 夜通关'
   s='<h2>营地建设</h2><p class="forecast">'+goal+'</p>'+tasks.slice(0,stageDone()?6:5).map(([name,,,n,bonus],i)=>`<div class="row">${icon(i<state.stage?'crest':'hammer')}<div>${name}<small>${bonus}</small></div><strong>${i<state.stage?'已完成':i===state.stage?state.paid+' / '+n:n+' 木材'}</strong></div>`).join('')+'<p>工人备料后会存 3 木用于维修。<br>每座建筑的最后 3 木需要你亲自交付。<br>已救回 '+state.saved+' 人 · '+(state.kit?'维修包 1 / 1，可在防御菜单使用':'第 2 天起救回旅人可得维修包')+'</p>'+action('go',state.wood?'前往交付':'前往伐木')
  }else if(page==='shop'){
-  const w=equipped(),next=nextWeapon()
-  s='<h2>装备升级</h2><p class="wallet">'+icon('wood')+' '+state.wood+'　'+icon('gold')+' '+state.gold+'</p>'+
-   '<div class="gear"><div class="row">'+icon(w.icon)+'<div>已装备 · '+w.name+'<small>攻击 '+w.damage+'　每 '+w.period+' 秒一击</small></div></div>'+
-   (next?'<div class="row">'+icon(next.icon)+'<div>'+next.name+'<small>'+(weaponLock(state)||'攻击 '+w.damage+' → '+next.damage)+'</small></div>'+action('weapon','升级 '+icon('wood')+next.price,'',!canUpgrade())+'</div>':'<p>武器已满级</p>')+
-   '<p>'+w.tip+'</p>'+
-   (state.weapon>=2?'<div class="loadout">'+weapons.slice(1,state.weapon+1).map((gear,i)=>action('equip'+(i+1),icon(gear.icon)+['木剑','长矛','战斧'][i],wield(state)===i+1?'':'secondary')).join('')+'</div>':'')+'</div>'+
+  s=arsenal(state,action,canUpgrade())+
    (siege.wave>=4?'<div class="row">'+icon(talents[siege.talent-1]?.[0]||'crest')+'<div>专长 · '+(talents[siege.talent-1]?.[1]||'待选择')+'<small>'+(talents[siege.talent-1]?.[2]||'免费选择一项专长')+'</small></div>'+action('talents',siege.active?'白天更换':'选择','',siege.active)+'</div>':'')+
    upgrades.map(u=>{
    const [id,label,benefit]=u,n=cost(u),max=state[id]===3
@@ -174,12 +176,12 @@ function show(name){
  }else if(page==='reset'||page==='eraseCorrupt'){
   s='<h2>重新开局？</h2><p>将清除本机的营地、木材和装备进度。</p>'+action('pause','取消','secondary')+action('erase','确认重新开始')
  }else{
-  s='<h2>游戏暂停</h2><p>点目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边砍伐，点工地交付。<br>点熊追击，近身自动攻击。<br>空格敲鼓，R 维修，H 回屋。<br>屋内每秒恢复 '+healRate+' 点生命。倒下后回屋，战斗继续。</p>'+
+  s='<h2>游戏暂停</h2><p>点目标自动前往，或用摇杆、WASD、方向键移动。<br>停在树边砍伐，点工地交付。<br>点敌人追击，武器自动攻击。<br>空格敲鼓，Q 放技能，R 维修，H 回屋。<br>防御接勘察任务，到塔位选塔。点石头采矿。<br>第 5、10 夜小猫首领会召唤卫士。<br>屋内每秒恢复 '+healRate+' 点生命。倒下后回屋，战斗继续。</p>'+
    '<p>第 2 天起可去西桥救援，天黑前送回篝火。<br>第 3 夜起两面受敌，冲撞蓄力时敲鼓打断。<br>守过第 3 夜后，可在升级菜单选专长。</p>'+
    '<p class="forecast">'+(state.finishNight?'第 '+state.finishNight+' 夜完成救援 · 无尽守营':state.rescueNight?'接应救援队 · 守住第 '+state.rescueNight+' 夜':'建成灯塔，再守一夜 · 最早第 6 夜通关')+'</p>'+
-   '<p>已守住 '+(siege.wave-1)+' 夜　·　击退 '+siege.kills+' 只熊　·　救回 '+state.saved+' 人<br>累计采集 '+state.total+' 木　·　庆典 '+state.feasts+' 次　·　最低火量 '+state.lowFire+'</p>'+
+   '<p>已守住 '+(siege.wave-1)+' 夜　·　击退 '+siege.kills+' 个敌人　·　救回 '+state.saved+' 人<br>累计采集 '+state.total+' 木　·　庆典 '+state.feasts+' 次　·　最低火量 '+state.lowFire+'</p>'+
    action('medals',icon('crest')+'营地勋章','secondary')+action('back','继续游戏')+
-   '<div class="pauseFoot"><button data-cmd="reset">重新开局</button><small>雪松营地 · v1.0</small></div>'
+   '<div class="pauseFoot"><button data-cmd="reset">重新开局</button><small>雪松营地 · v1.1</small></div>'
  }
  $('content').innerHTML=s
  $('content').parentElement?.scrollTo(0,0)
@@ -192,14 +194,35 @@ $('content').onclick=e=>{
   }else if(storageIssue!=='conflict')$('saveAlert').hidden=false
   return
  }
- if(['reset','pause','eraseCorrupt','defense','shop','medals'].includes(cmd))return show(cmd)
+ if(['reset','pause','eraseCorrupt','defense','shop','medals','mines'].includes(cmd))return show(cmd)
  if(cmd==='talents'&&!siege.active&&siege.wave>=4)return show('talents')
  if(/^talent[123]$/.test(cmd)&&!siege.active&&siege.wave>=4){
   siege.talent=Number(cmd.at(-1));chime();sync();show('');toast('已选专长 · '+talents[siege.talent-1][1]);return
  }
- if(/^equip[123]$/.test(cmd)){
-  const id=Number(cmd.at(-1))
-  if(id<=state.weapon){state.held=id;sync();show('shop')}
+ if(/^equip[0-5]$/.test(cmd)){
+  if(equip(Number(cmd.at(-1))))show('shop')
+  return
+ }
+ if(/^craft[45]$/.test(cmd)||cmd==='forge'){
+  if(cmd==='forge'?forge(state,wield(state)):craftRanged(state,Number(cmd.at(-1)))){
+   state.firstChoice=true;chime();sync();show('shop')
+  }
+  return
+ }
+ if(/^mine[0-5]$/.test(cmd))return goMine(mines[Number(cmd.at(-1))])
+ if(/^survey[0-3]$/.test(cmd))return startSurvey(Number(cmd.at(-1)))
+ if(/^post[0-3]$/.test(cmd)){
+  post=Number(cmd.at(-1))
+  if(siege.towers[post])show('tower')
+  return
+ }
+ if(page==='tower'&&(/^(build[0-2]|raise|branch[12])$/.test(cmd))){
+  const built=cmd.startsWith('build')
+  if(built?buildTowerAt(state,post,Number(cmd.at(-1)),pos):advanceTower(state,post,cmd==='raise'?0:Number(cmd.at(-1)))){
+   const pad=pads[post]
+   chime();sync();show(built?'':'tower');burst(pad.x,pad.z,18)
+   toast(pad.name+' · '+towerName(siege,post)+' 就绪')
+  }
   return
  }
  if(cmd==='retry'){
@@ -210,9 +233,8 @@ $('content').onclick=e=>{
  if(cmd.startsWith('fort')){
   const i=Number(cmd.slice(-1))
   if(buyDefense(state,i)){
-   const v=i<2?towerAt(i):{x:0,z:0}
-   sync();show('');burst(v.x,v.z,18);chime()
-   toast(['西弩塔就绪','东弩塔就绪','南北拒马就绪','营地已修复','工匠完成抢修','维修包已使用'][i])
+   sync();show('');burst(0,0,18);chime()
+   toast(['南北拒马就绪','营地已修复','工匠完成抢修','维修包已使用'][i-2])
   }
   return
  }
@@ -236,6 +258,13 @@ $('close').onclick=()=>show('')
 $('shop').onclick=$('weapon').onclick=()=>show('shop')
 $('shelter').onclick=toggleShelter
 $('defend').onclick=()=>show('defense')
+$('stone').onclick=()=>show('mines')
+$('boss').onclick=()=>{const b=catIn(siege);if(b)intercept(b)}
+$('skill').onclick=()=>{
+ if(page||!siege.active||siege.skill||wield(state)<4)return
+ if(!castSkill(state,inside?null:pos,combatEvent))return toast(inside?'先出屋再释放技能':'射程内暂无敌人')
+ hud();save()
+}
 $('defend').innerHTML=icon('shield')+'防御'
 $('raid').onclick=()=>siege.active?intercept():siege.wait<=10?rally():show('defense')
 $('drum').onclick=()=>drum(siege,combatEvent)
@@ -253,7 +282,7 @@ $('crest').innerHTML=icon('crest');$('pause').innerHTML=icon('pause')
 $('plans').innerHTML=icon('plans')+'建设';$('shop').innerHTML=icon('shop')+'升级'
 const canvas=$('scene')
 const trees=treeLayout(riverX),houses=[],felled=new Set()
-const graphics=createGraphics(canvas,$('world'),siege,trees,houses)
+const graphics=createGraphics(canvas,$('world'),siege,trees,houses,mines)
 const {plot,weaponFlash,burst}=graphics
 const toss=v=>graphics.toss(v,site(),time)
 const tilt=.813,sin=Math.sin(tilt),cos=Math.cos(tilt),cam={}
@@ -346,7 +375,7 @@ function updateHealth(){
 function enterHouse(h,down=false){
  inside=h;state.resting=h.id;healing=0
  deliveryIntent=''
- destination=prey=aimTree=swingTree=null;swing=0
+ destination=prey=aimTree=swingTree=mine=null;swing=0
  keys.clear();release()
  hero.root.visible=false;pos.copy(h.g.position)
  $('treebar').hidden=true
@@ -379,14 +408,34 @@ function recover(dt){
  updateHealth()
  if(state.hp===maxHp){save();chime()}
 }
-const approach={tree:1.18,site:1.42,bear:.69,shelter:.46,ground:.28}
+function equip(id){
+ if(!owns(state,id))return false
+ state.held=id;sync();return true
+}
+function startSurvey(i){
+ if(state.carrying)return toast('请先护送旅人回营')
+ if(!survey(siege,i))return
+ show('')
+ if(page)return
+ go(pads[i],'survey');surveyArmed=true;save()
+ toast('勘察'+pads[i].name+' · 到达旗帜后选择塔型')
+}
+function goMine(q){
+ if(q.wait||state.carrying)return
+ show('')
+ if(page)return
+ go(q,'mine')
+ toast('前往'+q.name+'矿脉 · 停下开采')
+}
+const approach={mine:1.02,survey:.86,tree:1.18,site:1.42,bear:.69,shelter:.46,ground:.28}
 function makePath(v,kind){
  return kind==='sled'?pathOverBridge(pos,v,route):route(pos,v,approach[kind])
 }
 function go(v,kind='ground'){
  if(!v)return
  if(state.carrying&&kind==='shelter')return toast('正在护送，先把雪橇送回篝火旁')
- if(kind!=='bear'){keys.clear();release();prey=null;begin()}
+ if(kind!=='survey')surveyArmed=false
+ if(kind!=='bear'){keys.clear();release();prey=null;begin();mining=0;mine=kind==='mine'?v:null}
  deliveryIntent=kind==='site'?'site':''
  if(kind==='tree'&&state.wood>=capacity()){
   destination=aimTree=null;show('full');return
@@ -403,7 +452,7 @@ function mission(){
 $('target').onclick=()=>go(site(),'site')
 function rally(side=siege.wave===2||siege.wave>=3&&pos.z>0?1:-1){
  go({x:0,z:side*(gateZ+1.2)})
- toast('前往'+(side<0?'北':'南')+'门 · '+fronts(siege)+'将有 '+count(siege)+' 只熊')
+ toast('前往'+(side<0?'北':'南')+'门 · '+forecast(siege))
 }
 $('rescue').onclick=()=>{
  if(!rescueOpen(state))return
@@ -420,6 +469,7 @@ for(const [id,side] of [['north',-1],['south',1]]){
 $('mission').onclick=()=>{
  const cmd=firstNight(state)?.[2]
  if(cmd==='tree')go(nearest(pos),'tree')
+ else if(cmd==='survey')startSurvey(siege.survey)
  else if(cmd==='rescue')$('rescue').onclick()
  else if(cmd==='rally')rally()
  else if(cmd==='intercept')intercept()
@@ -466,7 +516,7 @@ function fell(t,count,player){
  }
  if(!t.hp){
   felled.add(t);invalidate()
-  t.fall=time;t.respawn=time+14;burst(t.x,t.z,12)
+  t.fall=time;t.respawn=inCamp(t)?Infinity:time+14;burst(t.x,t.z,12)
   if(player)beep(141,.39,'sawtooth',.036,.08,36)
  }
  if(player){
@@ -486,12 +536,12 @@ function intercept(b){
  if(!next)return
  if(next.delay>0){
   go({x:0,z:next.side*(gateZ+1.2)})
-  toast('正在赶往'+(next.side<0?'北':'南')+'门，下一只熊即将出现')
+  toast('正在赶往'+(next.side<0?'北':'南')+'门，下一名敌人即将出现')
   return
  }
  prey=next
  keys.clear();release();deliveryIntent=''
- aimTree=null;destination=null;nextRoute=0
+ aimTree=mine=null;destination=null;nextRoute=0;surveyArmed=false
  begin();leaveHouse()
 }
 function combatEvent(event,b,n){
@@ -514,6 +564,14 @@ function combatEvent(event,b,n){
    beep(156,.085,'triangle',.13,0,52)
    break
   case 'repel':burst(b.x,bearZ(b),12);break
+  case 'blast':burst(b.x,bearZ(b),8);break
+  case 'skill':
+   toast(weapons[n].skill+'！'+(n===4?'齐射范围内敌人':'范围冻结'))
+   for(const foe of incoming(siege))if(foe.frozen)burst(foe.x,bearZ(foe),7)
+   beep(480,.6,'sine',.14,0,1240);break
+  case 'summon':
+   toast(cats[b.cat].name+'召唤了'+cats[b.cat].guard+'！'+(b.side>0?'南':'北')+'门注意')
+   burst(b.x,bearZ(b),24);beep(590,.64,'triangle',.23,0,110);save();break
   case 'shoot':beep(986,.17,'triangle',.055,0,104);break
   case 'gate':
    burst(0,b.side*gateZ,6,true);beep(109,.23,'square',.048,0,40)
@@ -526,7 +584,7 @@ function combatEvent(event,b,n){
    break
   case 'drum':
    for(let j=0;j<3;j++)beep(151,.42,'triangle',.36,j*.16,31)
-   toast('战鼓震退熊群！眩晕 2 秒')
+   toast('战鼓击退敌人！眩晕 2 秒')
    break
   case 'rush':
    toast((b.side<0?'北':'南')+'门即将遭到冲撞！'+(siege.drum>0?'靠近拦截':'敲鼓打断'))
@@ -534,12 +592,12 @@ function combatEvent(event,b,n){
   case 'stop':
    fly(b.x,bearZ(b),'<span style="color:#89ffef">冲撞打断</span>');break
   case 'warn':
-   toast('还有 10 秒！北极熊将从'+fronts(siege)+'袭来')
+   toast('还有 10 秒！'+forecast(siege))
    beep(436,.66,'triangle',.2,0,213);break
   case 'start':
    if(deliveryIntent==='manual')deliveryIntent=''
    if(destination?.kind==='sled')destination=null
-   toast(state.carrying?'天黑了，雪橇未抵达 · 明天再试':siege.wave>=3?ramNotice(siege)+' · 留战鼓打断冲撞':'北极熊来袭！点熊迎击，敲战鼓击退')
+   toast(state.carrying?'天黑了，雪橇未抵达 · 明天再试':cats[siege.wave]?cats[siege.wave].name+'来袭！点击血条追踪首领':siege.wave>=3?ramNotice(siege)+' · 留战鼓打断冲撞':'北极熊来袭！点熊迎击，敲战鼓击退')
    state.carrying=false
    beep(170,.89,'sawtooth',.074,0,62);break
   case 'clear':
@@ -558,6 +616,7 @@ function hud(phase=dayPhase(siege)){
  const next=siege.active?nextEnemy(siege):null
  const direction=next?next.side*(next.delay>0?2:1):0
  const open=rescueOpen(state),eta=open?rescueETA(state,pos):0
+ const boss=catIn(siege),cast=Math.ceil(boss?.cast||0),skill=Math.ceil(siege.skill)
  // Two bits per bear encode the gate warnings without per-frame strings.
  let rush=0,left=0
  for(const b of siege.enemies)if(b.hp){
@@ -565,11 +624,24 @@ function hud(phase=dayPhase(siege)){
   rush|=(b.target==='rush'?2:1)<<(2*b.id)
  }
  const fields=[phase.id,n,left,siege.wave,siege.fire,cd,state.wood,direction,siege.active,siege.failed,
+  boss?.hp,cast,wield(state),skill,!!inside,siege.survey,siege.towers[2],siege.towers[3],
   siege.gate[0],siege.gate[1],siege.towers[0],siege.towers[1],rush,eta,state.carrying,state.kit,state.reserve,siege.stats.repairs,siege.talent]
  $('shade').classList.toggle('strike',time<flashUntil)
  if(fields.every((value,i)=>value===previousHud[i]))return
  previousHud=fields
  updateMission()
+ $('boss').hidden=!boss
+ if(boss){
+  $('santa').hidden=boss.cat!==5;$('ginger').hidden=boss.cat!==10
+  $('bossName').textContent=cats[boss.cat].name+'　'+boss.hp+' / '+boss.max
+  $('bossLife').style.width=boss.hp/boss.max*100+'%'
+  $('bossCast').textContent=cast?'召唤'+cats[boss.cat].guard+' · '+cast+' 秒':'卫士已出动 · 点击追踪'
+ }
+ $('skill').hidden=!siege.active||!equipped().skill
+ if(!$('skill').hidden){
+  $('skill').disabled=!!skill||!!inside
+  $('skill').innerHTML=icon(equipped().icon)+(skill?skill+' 秒':equipped().skill)
+ }
  $('rescue').hidden=!open
  if(open){
   $('rescue').classList.toggle('urgent',eta+1>=siege.wait)
@@ -606,20 +678,25 @@ function pursue(dt){
  }
  const p=bearPoint(prey)
  // Step inside the bear's contact radius to stop a charge even with a long spear.
- if(canReach(prey,pos,prey.target==='rush'?1.9:equipped().reach,siege)){destination=null;return}
+ if(equipped().skill?dist(pos,p)<=equipped().reach:canReach(prey,pos,prey.target==='rush'?1.9:equipped().reach,siege)){destination=null;return}
  if(time>=nextRoute){
   go(p,'bear');nextRoute=time+.28
  }
 }
-function melee(dt,moving){
- const w=equipped(),close=b=>canReach(b,pos,w.reach,siege)
- const foe=prey&&close(prey)?prey:incoming(siege).filter(close).sort((a,b)=>dist(pos,bearPoint(a))-dist(pos,bearPoint(b)))[0]
+function autoAttack(dt,moving){
+ const id=wield(state),w=weapons[id],close=b=>canReach(b,pos,w.reach,siege)
+ const targets=w.skill?rangedTargets(siege,pos,id):incoming(siege).filter(close).sort((a,b)=>dist(pos,bearPoint(a))-dist(pos,bearPoint(b)))
+ const foe=targets.includes(prey)?prey:targets[0]
  if(!foe)return false
  face(hero,foe.x-pos.x,bearZ(foe)-pos.z,dt)
  if(!attackClock){
   attackClock=w.period
-  weaponFlash.hit(pos,foe.x,bearZ(foe),wield(state),time)
-  strike(siege,pos,foe,wield(state),combatEvent)
+  if(w.skill){
+   shoot(state,pos,foe,id);beep(id===4?920:1430,.19,'triangle',.05,0,240)
+  }else{
+   weaponFlash.hit(pos,foe.x,bearZ(foe),id,time)
+   strike(siege,pos,foe,id,combatEvent,powerOf(state,id))
+  }
  }
  hero.pose(time,moving,attackPhase(),Math.min(state.wood,8),wield(state))
  return true
@@ -639,7 +716,7 @@ function control(dt){
  }
  const x=pos.x,z=pos.z
  if(len>.08){
-  destination=null;aimTree=null;prey=null
+  destination=null;aimTree=mine=null;prey=null
   deliveryIntent='manual';stationary=0
   const s=speed/Math.max(1,len)
   if(!blocked(x+dx*s,z))pos.x+=dx*s
@@ -659,7 +736,7 @@ function control(dt){
  pos.y=Math.abs(riverX(bridgeZ)-pos.x)<1.6&&Math.abs(pos.z-bridgeZ)<.9?.26:.02
  if(rescueOpen(state)){
   if(!state.carrying&&dist(pos,sledPoint)<1.02){
-   state.carrying=true;destination=aimTree=null;deliveryIntent=''
+   state.carrying=true;destination=aimTree=mine=null;deliveryIntent=''
    toast('找到旅人！点「护送回营」，天黑前送回篝火')
    beep(660,.24);save()
   }else if(state.carrying&&dist(pos,{x:0,z:0})<3.22&&collect(state)){
@@ -677,8 +754,24 @@ function control(dt){
   }
  }
  const at=dist(pos,site())<1.72
- if(siege.active&&melee(dt,moving)){
+ if(siege.active&&autoAttack(dt,moving)){
   swing=0;swingTree=null;$('treebar').hidden=true;return
+ }
+ if(!moving&&!destination&&mine&&!state.carrying){
+  if(mine.wait||dist(pos,mine)>1.35)mine=null
+  else{
+   swingTree=null;swing=0
+   face(hero,mine.x-x,mine.z-z,dt)
+   mining+=dt
+   hero.pose(time,false,(mining*2)%1,Math.min(state.wood,8),6)
+   $('treebar').hidden=false;$('treebar').firstChild.style.width=Math.min(100,mining*50)+'%'
+   if(mining>=2){
+    state.stone+=mine.yield;mine.wait=35
+    fly(mine.x,mine.z,'+'+mine.yield+icon('stone'));burst(mine.x,mine.z,18)
+    mine=null;mining=0;$('treebar').hidden=true;sync();chime()
+   }
+   return
+  }
  }
  if(!at&&len<=.08&&!destination)deliveryIntent=''
  if(at&&len<=.08&&!moving&&!destination&&!prey)stationary+=dt
@@ -741,18 +834,19 @@ function work(w,dt){
 }
 function captureWorld(){
  return {
-  v:1,x:pos.x,z:pos.z,attackClock,healing,prey:prey?.hp?prey.id:null,
+  v:2,mines:mines.map(q=>q.wait),x:pos.x,z:pos.z,attackClock,healing,prey:prey?.hp?prey.id:null,
   workers:workers.map(w=>({x:w.pos.x,z:w.pos.z,wood:w.wood,swing:w.swing,tree:w.tree?.id??null})),
-  trees:trees.filter(t=>t.hp<6).map(t=>[t.id,t.hp,Math.max(0,t.respawn-time)])
+  trees:trees.filter(t=>t.hp<6).map(t=>[t.id,t.hp,inCamp(t)?0:Math.max(0,t.respawn-time)])
  }
 }
 function restoreWorld(world){
- if(world?.v!==1)return
+ if(!world)return
+ if(world.v===2)mines.forEach((q,i)=>q.wait=world.mines[i])
  for(const [id,hp,remaining] of world.trees){
   const t=trees[id]
   if(!t)continue
   t.hp=hp
-  if(hp===0){felled.add(t);t.g.visible=false;t.respawn=Math.max(1e-6,remaining)}
+  if(hp===0){felled.add(t);t.g.visible=false;t.respawn=inCamp(t)?Infinity:Math.max(1e-6,remaining)}
  }
  invalidate()
  // Grid diagonals can pass a fraction of a cell inside an obstacle.
@@ -793,6 +887,12 @@ function view(dt){
   // Keep the player, a nearby opponent and both health bars below the HUD.
   const margin=width<=575 ? .13 : height<600 ? .17 : .25
   tz=anchor+follow(pos.z-anchor,cam.top/sin*margin)
+  const boss=catIn(siege)
+  if(boss){
+   // Give the north approach more room while keeping the player above the controls.
+   const edge=cam.top/sin*(width<=575?.30:.51)
+   tz=clamp((pos.z+bearZ(boss))*.5-1.6,pos.z-edge,pos.z+edge)
+  }
  }
  if(inside&&width<=575){tx=pos.x;tz=pos.z}
  cx+=(tx-cx)*k;cz+=(tz-cz)*k
@@ -800,7 +900,7 @@ function view(dt){
  if(!$('target').hidden)place($('target'),task()[1],stageDone()?1.96:.21,task()[2]+.24,true)
  const phase=dayPhase(siege)
  hud(phase)
- guideTree=!inside&&!siege.active&&!state.carrying&&!swingTree&&!destination&&!state.wood?nearest(pos):null
+ guideTree=!inside&&!siege.active&&!state.carrying&&!swingTree&&!mine&&!destination&&!state.wood?nearest(pos):null
  const showGuide=guideTree&&dist(pos,guideTree)>1.9
  $('guide').hidden=!showGuide
  if(showGuide){
@@ -809,6 +909,7 @@ function view(dt){
   place($('guide'),guideTree.x,guideTree.s*3.31,guideTree.z)
  }
  if(swingTree)place($('treebar'),swingTree.x,swingTree.s*3.6,swingTree.z)
+ if(mine&&mining)place($('treebar'),mine.x,2,mine.z)
  $('heroBar').hidden=!!inside||!siege.active
  if(!$('heroBar').hidden)place($('heroBar'),pos.x,pos.y+2.55,pos.z)
  $('rest').hidden=!inside
@@ -829,11 +930,27 @@ function select(x,y){
  }
  let candidate=null,best=Infinity
  for(const b of incoming(siege)){
-  const [px,py]=project(b.x,.92,bearZ(b))
+  const big=b.cat&&!b.mini
+  const [px,py]=project(b.x,big?1.65:.92,bearZ(b))
   const d=Math.hypot(x-px,(y-py)*.61)
-  if(d<unit*(b.boss?1.02:.81)&&d<best){candidate=b;best=d}
+  if(d<unit*(big?1.38:b.boss?1.02:.81)&&d<best){candidate=b;best=d}
  }
  if(candidate){intercept(candidate);return}
+ for(const q of mines){
+  const [a,b]=project(q.x,.62,q.z)
+  if(Math.hypot(x-a,y-b)<unit*.93){
+   if(q.wait)return toast('矿脉还需 '+Math.ceil(q.wait)+' 秒恢复')
+   return goMine(q)
+  }
+ }
+ for(const [i,pad] of pads.entries()){
+  const [a,b]=project(pad.x,siege.towers[i]?1.1:.46,pad.z)
+  if(Math.hypot(x-a,y-b)<unit*.85){
+   if(siege.towers[i]){post=i;show('tower')}
+   else startSurvey(i)
+   return
+  }
+ }
  for(const h of houses){
   if(!h.door)continue
   const [a,b]=project(h.x,1.25*h.g.scale.y,h.z)
@@ -886,6 +1003,10 @@ canvas.onpointerup=e=>{
 }
 canvas.onpointercancel=release
 addEventListener('keydown',e=>{
+ if(!page&&!e.repeat&&!e.ctrlKey&&!e.metaKey){
+  if(e.code==='KeyQ')return $('skill').onclick()
+  if(/^Digit[0-5]$/.test(e.code)&&equip(Number(e.code.at(-1))))return toast('已装备 · '+equipped().name)
+ }
  if(e.code==='Escape'&&!e.repeat){show(page?'':'pause');return}
  if(!page&&e.code==='KeyR'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){$('mend').onclick();return}
  if(!page&&e.code==='KeyH'&&!e.repeat){toggleShelter();return}
@@ -921,6 +1042,10 @@ function stepGame(dt){
  inStep=true
  tick(siege,dt,combatEvent,inside?null:pos)
  if(!page)control(dt)
+ for(const q of mines)q.wait=Math.max(0,q.wait-dt)
+ if(!page&&surveyArmed&&siege.survey>=0&&!inside&&!state.carrying&&atPad(pos,siege.survey)){
+  surveyArmed=false;post=siege.survey;destination=null;show('tower')
+ }
  for(const w of workers)if(!page)work(w,dt)
  regrow()
  inStep=false

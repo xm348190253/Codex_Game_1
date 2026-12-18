@@ -45,12 +45,12 @@ export function createNavigation(trees,houses){
   const step=.39,start={x:v.x,z:v.z,i:0,j:0,d:dist(v,goal),n:0}
   let best=start
   const q=[start],seen=new Set([0])
-  while(q.length&&seen.size<2400){
+  while(q.length&&seen.size<4800){
    const p=q.pop()
    if(p.d<best.d)best=p
    if(p.d<=reach)break
    for(const [i,j] of directions){
-    const a=p.i+i,b=p.j+j,key=a*256+b
+    const a=p.i+i,b=p.j+j,key=a*512+b
     if(seen.has(key))continue
     seen.add(key)
     const next={x:v.x+a*step,z:v.z+b*step,i:a,j:b,prev:p,n:p.n+(i&&j?Math.SQRT2:1)}

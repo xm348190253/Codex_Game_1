@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>雪松营地 1.0 · 雪原拓荒记</title>
+<title>雪松营地 1.1 · 猫王来袭</title>
 <style>/*STYLE*/</style>
 </head>
 <body>
@@ -17,7 +17,7 @@
 </div>
 <header>
   <button class="panel badge" id="camp"><span id="crest"></span><span>雪松营地 <b id="level"></b><small id="progress"></small></span></button>
-  <div id="stock"><div class="panel" id="wood"></div><div class="panel" id="gold"></div></div>
+  <div id="stock"><div class="panel" id="wood"></div><button class="panel" id="stone" title="打开采石地图"></button><div class="panel" id="gold"></div></div>
   <div class="tools"><button class="panel" id="sound" aria-label="切换音效"></button><button class="panel" id="pause" aria-label="暂停"></button></div>
 </header>
 <button id="mission"></button>
@@ -27,7 +27,12 @@
   <button class="panel outpost" id="south" hidden></button>
 </div>
 <button class="panel" id="raid"><span id="bearIcon"></span><span id="alertText"></span></button>
+<button id="boss" class="panel" hidden title="追踪首领">
+  <img id="santa" src="CAT_santa" alt="圣诞小猫"><img id="ginger" src="CAT_ginger" alt="橘色小猫">
+  <span><b id="bossName"></b><i><em id="bossLife"></em></i><small id="bossCast"></small></span>
+</button>
 <button id="drum" hidden></button>
+<button id="skill" title="释放武器技能 (Q)" hidden></button>
 <button id="mend" class="panel" title="用 3 木维修营地 (R)" hidden></button>
 <div id="toast" role="status"></div>
 <div id="pad"><i></i></div>

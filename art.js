@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {mapX,mapZ,gateZ,home,plots,bridgeZ,riverX} from './world'
+import {mapX,mapZ,gateZ,home,plots,bridgeZ,riverX,quarries} from './world'
 export {riverX}
 import {lamplight} from './daylight'
 const pi=Math.PI
@@ -153,9 +153,9 @@ function snowfield(scene){
   if(!patches.has(id))patches.set(id,group(scene))
   return patches.get(id)
  }
- for(let j=0;j<980;j++){
+ for(let j=0;j<1800;j++){
   const x=(rnd()*2-1)*(mapX+1),z=(rnd()*2-1)*(mapZ+1)
-  if(Math.abs(x-riverX(z))<1.75)continue
+  if(Math.abs(x-riverX(z))<1.75||quarries.some(q=>Math.hypot(x-q.x,z-q.z)<1.5))continue
   const g=patch(x,z),wild=Math.abs(x)>12.4||Math.abs(z)>16.2
   if(wild&&Math.abs(x)>2&&Math.abs(z-bridgeZ)>1.2&&rnd()<.25)boulder(g,x,z,.27+rnd()*.64)
   else if((wild||Math.abs(x)>9)&&Math.abs(x)>2&&rnd()<.25){

@@ -12,11 +12,12 @@ const groups={
  saves:[['workerSave','workerResume'],['combatSave','combatResume'],['legacy'],['staleSave'],['brokenSave']],
  navigation:[['warning'],['pathfinding']],
  camp:[['stockWorkers','stockBattle','stockResume'],['repairFirst','talentResume'],['guardFire']],
+ frontier:[['fieldTrip','returnTrip'],['towerPaths','towerReload'],['frostFight','frostReload'],['santaRaid'],['gingerRaid','gingerReload']],
  campaign:[['playCampaign']]
 }
 const rates=[5,15,30,60,120]
 function compile(scene=false){
- const files=['tests/browser.js','game.js','campaign.scenario.js','tests/scenarios.js']
+ const files=['tests/browser.js','game.js','campaign.scenario.js','tests/frontier.js','tests/scenarios.js']
  const alias=scene?{'#device':'./tests/device.js'}:{'#graphics':'./tests/graphics.js'}
  const result=esbuild.buildSync({
   absWorkingDir:__dirname,stdin:{contents:files.map(read).join('\n'),resolveDir:__dirname},

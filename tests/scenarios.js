@@ -61,7 +61,10 @@ function retryCampaign(){
  verify(!page&&state.stage===1&&state.paid===9&&siege.wait===45&&siege.fire===100,'preserve village')
  verify(!buyDefense(state,0),'no free tower')
  let pack=gather(6)
- verify(buyDefense(state,0)&&state.wood===pack-6,'pay 6 wood')
+ startSurvey(0);advance(5)
+ verify(page==='tower'&&state.wood===pack,'reach the tower without paying')
+ cmd('build0')
+ verify(siege.towers[0]===1&&state.wood===pack-6,'pay 6 wood')
  pack=gather(4)
  verify(buyDefense(state,2)&&state.wood===pack-4,'pay 4 wood')
  // The player may continue logging between tower shots, at one coin per wood.
@@ -85,7 +88,7 @@ function finishCampaign(){
  gather(3)
  verify(buyDefense(state,3)&&siege.gate[0]===65,'repair')
  startWave(siege);advance(1)
- intercept();advance(5)
+ intercept();advance(7)
  verify(siege.enemies[0].hp===0,'player melee')
  advance(20)
  verify(siege.wave===3&&!siege.active&&page==='result','south wave')
@@ -117,7 +120,7 @@ function finishCampaign(){
   if(!page&&siege.active&&ready(siege)&&state.wood>=3)buyDefense(state,3)
  }
  verify(state.feasts===1,'Feast')
- verify(mapX===23.6&&mapZ===21.5&&gateZ===7.5,'doubled map and camp')
+ verify(mapX===34&&mapZ===31&&gateZ===7.5,'expanded snowfield around legacy camp')
  function reachable(goal){
   const p={x:0,z:2}
   walk(p,route(p,goal,.46),100)
@@ -134,7 +137,12 @@ function finishCampaign(){
 function buildTower(){
  $('mission').onclick();advance(5)
  verify(page==='choice','guided mission opens choice')
- cmd('fort0')
+ cmd('survey0')
+ verify(!page&&state.wood===6&&destination?.kind==='survey'&&!siege.towers[0],'accepting a task cannot build')
+ verify(!buildTowerAt(state,0,0,pos)&&!buyDefense(state,0),'cannot purchase remotely')
+ advance(3)
+ verify(page==='tower'&&atPad(pos,0)&&!siege.towers[0],'choose tower on arrival')
+ cmd('build0')
  verify(!page&&state.firstChoice&&state.wood===0&&siege.towers[0]===1,'choose west tower')
  $('mission').onclick();advance(6)
  verify(state.wood>=4&&!page,'tower prompts gathering for the wall')
@@ -369,15 +377,16 @@ function controls(){
 function premium(){
  begin()
  state.wood=10
- verify(buyDefense(state,0)&&buyDefense(state,2)&&state.wood===0,'initial defense costs')
+ startSurvey(0);advance(3);cmd('build0')
+ verify(siege.towers[0]===1&&buyDefense(state,2)&&state.wood===0,'initial defense costs')
  state.wood=10
- verify(!buyDefense(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier two locked before tent')
+ verify(!advanceTower(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier two locked before tent')
  give(6);give(12)
- verify(state.stage===2&&buyDefense(state,0)&&state.wood===2,'tent unlocks second tower tier')
+ verify(state.stage===2&&advanceTower(state,0)&&state.wood===2,'tent unlocks second tower tier')
  state.wood=10
  verify(buyDefense(state,2)&&state.wood===3,'tent unlocks second wall tier')
  state.wood=10
- verify(!buyDefense(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier three locked before lookout')
+ verify(!advanceTower(state,0)&&!buyDefense(state,2)&&state.wood===10,'tier three locked before lookout')
  siege.fire=40;siege.gate=[15,130]
  verify(!buyDefense(state,4)&&state.gold>=20,'no gold repair without workshop')
  give(20)
@@ -392,7 +401,7 @@ function premium(){
  siege.wave++
  verify(buyDefense(state,4)&&state.gold===0&&siege.fire===100&&siege.gate[0]===130,'repair allowance resets')
  give(30)
- verify(state.stage===4&&buyDefense(state,0)&&state.wood===0,'lookout unlocks third tower tier')
+ verify(state.stage===4&&advanceTower(state,0)&&state.wood===0,'lookout unlocks third tower tier')
  state.wood=10
  verify(buyDefense(state,2)&&state.wood===0,'lookout unlocks third wall tier')
  state.paid=workerLimit()
@@ -527,6 +536,8 @@ function resume(){
 }
 function legacy(){
  verify(state.stage===1&&state.hp===100&&state.weapon===0,'legacy save defaults')
+ const old=restoreSiege({version:2,wave:5,towers:[3,2],cool:[.5,.32]})
+ verify(old.towers.join()==='3,2,0,0'&&old.cool.join()==='0.5,0.32,0,0'&&old.types.every(t=>t===0),'1.0 ballistas and cooldowns preserved')
  const [atGate,atSpawn]=siege.enemies
  verify(atGate.distance===gateZ+.96&&atGate.speed===2.32&&atSpawn.distance===20.6,'legacy wave positions and speed')
  verify(JSON.stringify(restoreSiege(siege))===JSON.stringify(siege),'migration only runs once')
@@ -598,7 +609,7 @@ function guardFire(){
  advance(.8)
  verify(state.wood===10,'tapping hidden plot does not spend repair wood')
  show('pause')
- verify($('content').innerHTML.includes('v1.0'),'visible release version')
+ verify($('content').innerHTML.includes('v1.1'),'visible release version')
  cmd('medals')
  verify(page==='medals'&&$('content').innerHTML.includes('西桥救援 0 人'),'medals panel')
  state.saved=3;state.finishNight=6;show('medals')
@@ -606,6 +617,7 @@ function guardFire(){
  cmd('back')
 }
 const scenarios={
+ fieldTrip,returnTrip,towerPaths,towerReload,frostFight,frostReload,santaRaid,gingerRaid,gingerReload,
    stockWorkers,stockBattle,stockResume,repairFirst,talentResume,guardFire,
  campaign,retryCampaign,report,finishCampaign,buildTower,makeSword,skipChoice,fullPack,controls,
    premium,workerSave,workerResume,combatSave,combatResume,features,resume,legacy,

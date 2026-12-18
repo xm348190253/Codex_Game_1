@@ -32,6 +32,26 @@ function handTool(id){
   band(1.33,.09,.16,0xd43319)
   blade(0x517898,.135,[[0,1.4],[-.2,1.58],[0,2.04],[.2,1.58]])
   blade(ice,.145,[[0,1.4],[-.2,1.58],[0,2.04]])
+ }else if(id===4){
+  for(const s of [-1,1]){
+   box(g,oak,0,s*.35,-.11,.12,.84,.13,.05).rotation.x=-s*.33
+   box(g,gold,0,s*.78,-.33,.135,.31,.12,.053).rotation.x=-s*.77
+  }
+  box(g,ice,0,0,-.44,.025,1.76,.021)
+  box(g,oak,0,0,.06,.055,.052,1.29)
+  cyl(g,ice,0,0,.77,.1,.28,0,6).rotation.x=pi/2
+  band(0,.09,.31,iron)
+ }else if(id===5){
+  band(.23,.074,1.81,0x205779);band(1.03,.196,.3)
+  for(const a of [-1,1]){
+   cyl(g,0x30dfff,0,1.46+a*.21,0,.264,.43,0,5).rotation.x=a<0?pi:0
+   box(g,ice,a*.235,1.22,0,.085,.59,.119).rotation.z=-a*.44
+  }
+  band(-.62,.117,.16);band(.88,.105,.15,ice)
+ }else if(id===6){
+  band(.26,.061,1.32,oak)
+  blade(iron,.14,[[-.62,.64],[-.4,.87],[.42,.87],[.62,.64],[.28,.74],[-.28,.74]])
+  band(.82,.11,.22)
  }else{
   band(.45,.083,1.52,iron)
   for(const y of [-.24,.22,.37,.79,1.22])band(y,.108,.079)
@@ -69,7 +89,7 @@ export function lumberjack(scene,npc=false){
  }
  arms.forEach(a=>bake(a))
  const hand=group(arms[0],-.02,-.38,.08),angle=new T.Euler(0,0,0,'YXZ'),armInverse=new T.Quaternion()
- const gear=Array.from({length:npc?1:4},(_,id)=>handTool(id))
+ const gear=Array.from({length:npc?1:7},(_,id)=>handTool(id))
  let held=0
  hand.add(gear[held])
  box(body,trim,0,.962,.02,.812,.2,.679,.08)
@@ -105,7 +125,11 @@ export function lumberjack(scene,npc=false){
   // Keep the blade aimed in body space as the shoulder moves the hand.
   const pitch=1.04+.09*walk*(1-chop)+(thrust?.42*reach:slash?.46*chop:.19*chop-.49*arc)
   const yaw=-.93+(thrust?.77*reach:slash?.83*chop-.79*arc:1.02*chop)
-  hand.quaternion.setFromEuler(angle.set(pitch,yaw,0)).premultiply(armInverse.copy(arms[0].quaternion).invert())
+  if(weapon===4){
+   arms[0].rotation.x=-1.45-.23*reach;arms[1].rotation.x=-1.27+.43*reach
+   arms[1].rotation.z=-.86
+  }
+  hand.quaternion.setFromEuler(weapon===4?angle.set(0,0,.59):weapon===5?angle.set(.34+reach*.6,-.35,.38):angle.set(pitch,yaw,0)).premultiply(armInverse.copy(arms[0].quaternion).invert())
   load.forEach((m,j)=>m.visible=j<count)
  }}
 }

@@ -75,3 +75,21 @@ for(const [id,hp] of [[1,[84,100,100,100]],[2,[77,82,100,100]],[3,[68,100,81,81]
  assert.ok(!canReach(b,{x:0,z:-gateZ-.5},3,s),'repaired gate blocks attacks in both directions')
 }
 console.log('Weapon geometry, talents and breach repairs OK')
+
+// Put three enemies in one group and one beyond the normal range.
+function evolve(type,branch){
+ const s=newSiege()
+ s.wave=4;s.towers[0]=4;s.types[0]=type;s.branches[0]=branch
+ startWave(s)
+ s.enemies.forEach((b,j)=>Object.assign(b,{delay:0,x:[0,.6,-.6,0,0][j],side:-1,
+   distance:[9,9.7,10.4,12.5,17][j],stun:0,hp:200,max:200,ram:j===4}))
+ for(let j=0;j<22;j++)tick(s,dt,noop)
+ return s.enemies
+}
+assert.deepEqual(evolve(0,1).map(b=>b.hp),[172,172,172,200,200],'three separate bolts')
+assert.deepEqual(evolve(0,2).map(b=>b.hp),[200,200,200,200,144],'sniper prioritizes distant ram')
+assert.deepEqual(evolve(1,1).map(b=>b.hp),[155,155,155,155,200],'wide full damage')
+assert.deepEqual(evolve(1,2).map(b=>b.stun>0),[true,true,true,false,false],'impact stun')
+assert.deepEqual(evolve(2,1).map(b=>b.chill||0),[1,1,1,0,0],'frost spread')
+assert.deepEqual(evolve(2,2).map(b=>b.frozen>0),[true,false,false,false,false],'freeze single')
+console.log('All six tower specializations OK')

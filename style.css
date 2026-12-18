@@ -281,3 +281,85 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
  .medalGrid{gap:5px}
  .medalGrid>div{font-size:13px}
 }
+#stock #stone{display:flex;align-items:center;height:42px;border-radius:20px;gap:4px;padding:0 12px 0 0;color:#b8f6ff;font:900 22px/1 system-ui}
+#stock #stone svg{font-size:50px;margin-right:1px}
+#stock #stone small{font:700 12px system-ui;margin-left:2px}
+.subhead{display:flex;align-items:center;justify-content:space-between;color:#ffde87;margin:14px 4px 7px;font-size:15px}
+.subhead small{font-size:12px;color:#cde0f5}
+.loadout{flex-wrap:wrap}
+.shop .row small svg,.recipe svg{font-size:24px}
+.shop .row small,.tower .row small{line-height:1.45}
+.recipe{color:#ffda74}
+.tower .action,.shop .action,.mines .action{font-size:14px;padding:8px 10px}
+.tower .row,.shop .row,.mines .row{gap:7px}
+.health.purple i{background:linear-gradient(#ffc3ff,#c151fb)}
+#boss:not([hidden]){position:absolute;display:flex;align-items:center;gap:10px;top:calc(var(--top) + 79px);left:50%;transform:translateX(-50%);border-radius:38px 17px 17px 38px;background:linear-gradient(#663449,#351f37);border-color:#462137;padding:5px 15px 5px 5px;text-align:left;color:#fff0bb}
+#boss img{width:65px;height:65px;border-radius:50%;object-fit:cover;outline:2px solid #ffda88}
+#boss span{display:grid;gap:3px;width:clamp(190px,19vw,310px)}
+#boss b{font-size:15px}
+#boss small{font-size:12px;color:#ffdae2}
+#boss i{height:12px;border-radius:8px;background:#231930;box-shadow:0 1px #e289886b;padding:2px}
+#boss em{display:block;height:100%;background:linear-gradient(#ff9a79,#fa435a);border-radius:7px;transition:width .16s}
+@media(min-width:676px){
+ #boss:not([hidden]){left:auto;right:var(--gap);transform:none;top:calc(var(--top) + 172px)}
+}
+#boss:not([hidden])~#toast{top:calc(var(--top) + 82px)}
+#skill:not([hidden]){position:absolute;bottom:calc(var(--bottom) + 212px);right:var(--gap);height:83px;width:83px;border-radius:50%;border:3px solid #94f5ff;background:linear-gradient(#318cb5,#28357e);box-shadow:0 3px #142347,inset 0 2px #c1faff8c;text-shadow:0 2px #102851;font-size:14px;line-height:1}
+#skill svg{display:block;font-size:46px;margin:-4px auto 1px}
+@media(max-width:950px){
+ #stock{gap:15px;left:55%}
+ #stock div,#stock #stone{font-size:17px;min-width:78px;padding-right:9px;height:36px}
+ #stock svg,#stock #gold svg,#stock #stone svg{font-size:39px;margin-right:4px;margin-left:-7px}
+ #boss:not([hidden]){gap:7px;padding:4px 10px 4px 4px}
+ #boss img{width:48px;height:48px}
+ #boss b{font-size:13px}
+ #boss small{font-size:11px}
+ #boss span{width:161px;gap:1px}
+}
+@media(max-width:780px),(max-height:540px){
+ #stock{gap:12px}
+ #stock div,#stock #stone{height:30px;font-size:15px;min-width:65px}
+ #stock svg,#stock #gold svg,#stock #stone svg{font-size:32px}
+ #stock #stone small{display:none}
+ #boss:not([hidden]){top:calc(var(--top) + 123px)}
+ #boss:not([hidden])~#toast{top:calc(var(--top) + 125px)}
+ #skill:not([hidden]){width:64px;height:64px;font-size:12px;bottom:calc(var(--bottom) + 153px)}
+ #skill svg{font-size:35px}
+}
+@media(max-width:675px){
+ #boss:not([hidden]){top:calc(var(--top) + 123px);left:auto;right:var(--gap);transform:none}
+ #boss:not([hidden])~#toast{top:auto;bottom:calc(var(--bottom) + 121px)}
+}
+@media(max-width:575px){
+ #skill:not([hidden]){bottom:calc(var(--bottom) + 222px)}
+ #boss:not([hidden])~#toast{bottom:calc(var(--bottom) + 189px);max-width:66vw;margin-left:-29px}
+ .tower .row,.shop .row,.mines .row{padding:8px;gap:5px}
+ .tower .action,.shop .action,.mines .action{padding:7px;font-size:13px}
+}
+@media(max-width:540px){
+ #stock{display:grid;grid-template-columns:auto auto;gap:7px 10px}
+ #stock div,#stock #stone{height:28px;font-size:14px;padding-right:6px;min-width:59px}
+ #stock #wood{grid-column:1/3}
+ #stock #stone{justify-content:center;gap:0}
+ #stock #stone small{display:block;font-size:10px}
+ #stock svg,#stock #gold svg,#stock #stone svg{font-size:29px;margin-right:1px}
+ #boss:not([hidden]){top:calc(var(--top) + 158px)}
+ #boss span{width:142px}
+ #boss img{width:42px;height:42px}
+ #boss b{font-size:12px}
+ #boss small{font-size:10px}
+}
+@media(max-width:372px){
+ #level{display:none}
+ #stock{gap:7px}
+ #stock #stone small{display:none}
+ #boss img{width:34px;height:34px}
+ #boss span{width:128px}
+ #boss:not([hidden]){gap:5px;padding-right:5px}
+ #boss b{font-size:11px}
+}
+@media(max-height:450px){
+ #skill:not([hidden]){bottom:calc(var(--bottom) + 80px);right:calc(var(--gap) + 74px)}
+ #skill:not([hidden])~#mend{right:calc(var(--gap) + 148px)}
+ #boss:not([hidden])~#toast{top:auto;bottom:calc(var(--bottom) + 68px)}
+}
