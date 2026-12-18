@@ -41,6 +41,8 @@ export const fronts=s=>s.wave===1?'北侧':s.wave===2?'南侧':'南北两侧'
 export const count=s=>Math.min(8,1+s.wave)
 export const prepTime=wave=>wave===1?60:wave<4?42:36
 export const rushTime=1.65
+// A freeze pauses stun recovery too. The two delays therefore add up.
+export const chargeLeft=b=>Math.max(0,rushTime-b.rush)+(b.frozen||0)+(b.stun||0)
 export const ramSide=wave=>wave%2?-1:1
 export const ramNotice=s=>s.wave<3?'':(s.wave>=6?'双门':ramSide(s.wave)<0?'北门':'南门')+'撞门熊'
 export const repairsLeft=s=>s.active?Math.max(0,(s.talent===3?2:1)-s.stats.repairs):Infinity
@@ -151,8 +153,13 @@ function finish(s,lost,emit){
  s.wave++;s.wait=s.prepDuration=prepTime(s.wave);s.drum=0;s.skill=0
  emit('clear',null,gold)
 }
-// Keep the first enemy on equal distance. The second tower must also account
-// for the first tower's new shot, so resolve pending damage at selection time.
+// Both the archer and the towers can see projectiles already in flight.
+// Only count direct hits. Splash depends on positions at impact.
+export function needsShot(s,b){
+ let remaining=b.hp
+ for(const shot of s.shots)if(shot.target===b.id)remaining-=shot.damage
+ return remaining>0
+}
 function towerTarget(s,i,sniper,exclude){
  let target=null
  for(const b of s.enemies){
@@ -162,9 +169,7 @@ function towerTarget(s,i,sniper,exclude){
   if(range>(sniper?19:i<2?13.6:11.5))continue
   const priority=enemy=>sniper&&(enemy.boss||enemy.ram)?enemy.distance-25:enemy.distance
   if(target&&priority(b)>=priority(target))continue
-  let pending=0
-  for(const shot of s.shots)if(shot.target===b.id)pending+=shot.damage
-  if(b.hp>pending)target=b
+  if(needsShot(s,b))target=b
  }
  return target
 }
@@ -193,7 +198,7 @@ export function frost(b,freeze=0){
 function impactShot(s,shot,target,emit){
  const {kind,branch}=shot
  const radius=kind==='shell'?(branch===1?4:2.6):kind==='ice'&&branch===1?3:0
- if(radius)emit('blast',target,kind)
+ if(radius)emit('blast',target,kind,radius)
  for(const b of incoming(s)){
   if(b!==target&&(!radius||Math.hypot(b.x-target.x,bearZ(b)-bearZ(target))>radius))continue
   if(kind==='ice')frost(b,branch===2?.72:0)

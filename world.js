@@ -1,6 +1,9 @@
 // Playable half-extents and landmarks in world units.
 export const mapX=34,mapZ=31,gateZ=7.5,spawnZ=20.6
 export const inCamp=t=>Math.abs(t.x)<=11.74&&Math.abs(t.z)<=gateZ
+export const campfire={x:0,z:0}
+export const walkSpeed=p=>5.6*(1+p.boot*.2)
+export const approach={mine:1.02,survey:.86,tree:1.18,site:1.42,bear:.69,shelter:.46,ground:.28,camp:1.48}
 // Nodes in the outer snowfields yield twice as much as the two by the gates.
 export const quarries=[
  [11,4,'东坡'],[-11,-4,'西坡'],[27,1,'东岭'],[-27,2,'冰河谷'],

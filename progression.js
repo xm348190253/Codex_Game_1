@@ -25,10 +25,12 @@ export function craftRanged(p,id){
  p.held=id
  return true
 }
+export function inRange(b,pos,id){
+ return b.hp>0&&b.delay<=0&&(b.x-pos.x)**2+(bearZ(b)-pos.z)**2<=weapons[id].reach**2
+}
 export function rangedTargets(s,pos,id){
- const w=weapons[id]
  const dist=b=>Math.hypot(b.x-pos.x,bearZ(b)-pos.z)
- return incoming(s).filter(b=>dist(b)<=w.reach).sort((a,b)=>dist(a)-dist(b))
+ return s.enemies.filter(b=>inRange(b,pos,id)).sort((a,b)=>dist(a)-dist(b))
 }
 export function shoot(p,pos,foe,id,skill=false){
  const s=p.siege

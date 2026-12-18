@@ -16,6 +16,11 @@ const inMap=(p,v)=>Number.isFinite(p.x)&&Math.abs(p.x)<=(v===1?23.6:34)&&Number.
 function validWorld(w,stage,enemyCount){
  if(!record(w)||![1,2].includes(w.v)||!inMap(w,w.v))return false
  if(w.v===2&&(!Array.isArray(w.mines)||w.mines.length!==6||!w.mines.every(n=>number(n)&&n<=35)))return false
+ if(w.trip!=null){
+  const trip=w.trip
+  if(w.v!==2||!record(trip)||!['mine','sled','survey','camp'].includes(trip.kind))return false
+  if(trip.kind==='mine'&&(!integer(trip.id,5)||w.mines[trip.id]!==0||!number(trip.elapsed)||trip.elapsed>=2))return false
+ }
  if(!number(w.attackClock)||!number(w.healing)||w.healing>=1)return false
  if(w.prey!=null&&!integer(w.prey,enemyCount-1))return false
  if(!Array.isArray(w.workers)||w.workers.length!==Math.min(2,stage))return false
@@ -46,12 +51,13 @@ function validSiege(s){
  if(s.stats!==undefined&&(!record(s.stats)||!fields(s.stats,['stops','repairs'],n=>integer(n))||!fields(s.stats,['minFire'],n=>integer(n,100))||
    !['kills','wounds','fireLoss','gateLoss','drums','elapsed'].every(k=>number(s.stats[k]))))return false
  const {enemies=[],shots=[]}=s
- if(!Array.isArray(enemies)||enemies.length>10||!Array.isArray(shots))return false
+ if(!Array.isArray(enemies)||enemies.length>10||s.active&&!enemies.length||!Array.isArray(shots))return false
  if(!enemies.every((b,i)=>{
   if(!record(b)||![-1,1].includes(b.side)||!number(b.distance)||!number(b.speed)||
-     !fields(b,['ram','rushed','insideGate','mini'],bool)||!fields(b,['rush','slow','frozen','cast'],number)||
+     !fields(b,['ram','rushed','insideGate','mini','boss'],bool)||!fields(b,['rush','slow','frozen','cast'],number)||
+     b.target==='rush'&&(!b.ram||!number(b.rush)||b.rushed)||
      !fields(b,['chill','casts'],n=>integer(n,2))||!fields(b,['cat'],n=>n===5||n===10)||
-     b.cast>0&&(!b.cat||!integer(b.casts,1)||b.mini))return false
+     b.cast>0&&(!b.cat||!integer(b.casts,b.cat===5?0:1)||b.mini))return false
   if(!s.active&&b.hp===undefined)return true
   return b.id===i&&number(b.hp)&&b.hp<=b.max&&number(b.max)&&b.max>0&&
    Number.isFinite(b.x)&&Number.isFinite(b.delay)&&b.speed>0&&b.power>0&&

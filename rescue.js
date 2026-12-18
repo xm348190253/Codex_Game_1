@@ -1,4 +1,4 @@
-import {bridgeZ,riverX} from './world'
+import {bridgeZ,riverX,walkSpeed} from './world'
 
 export const sledPoint={x:-18.67,z:4.25}
 export const refuge={x:-2,z:1.6}
@@ -22,7 +22,7 @@ export function collect(p){
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export function rescueETA(p,pos){
- const speed=5.6*(1+p.boot*.2)
+ const speed=walkSpeed(p)
  const outward=p.carrying?0:(pos.x<bridge.x?distance(pos,sledPoint):distance(pos,bridge)+distance(bridge,sledPoint))
  const from=p.carrying?pos:sledPoint
  const back=from.x<bridge.x?distance(from,bridge)+distance(bridge,refuge):distance(from,refuge)

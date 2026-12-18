@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const {createHash}=require('node:crypto')
 const api={exports:{}}
 const build=require('esbuild').buildSync({
- stdin:{contents:"export * from './navigation'; export * from './tree-layout'; export * from './world'; export * from './rescue'",resolveDir:__dirname},
+ stdin:{contents:"export * from './navigation'; export * from './tree-layout'; export * from './world'; export * from './rescue'; export * from './markers'",resolveDir:__dirname},
  bundle:true,platform:'node',write:false
 })
 new Function('module',build.outputFiles[0].text)(api)
@@ -21,6 +21,13 @@ const first=nearest(p)
 assert.equal(first,trees[0])
 assert.equal(nearest(p,1.67),null)
 assert.notEqual(nearest(p,Infinity,first),first)
+const second=nearest(p,Infinity,first)
+assert.ok(![first,second].includes(nearest(p,Infinity,first,second)))
+assert.equal(nearest(p,Infinity,first),second,'a released claim invalidates the previous result')
+const pair=createNavigation([first,second],[])
+assert.equal(pair.nearest(p,Infinity,first,second),second)
+assert.equal(pair.nearest(p,.1,first,second),null,'fallback respects the search radius')
+assert.equal(pair.nearest(p,Infinity,first,first),second,'player always has priority')
 const moved={x:trees[1].x,z:trees[1].z}
 assert.equal(nearest(moved),trees[1])
 Object.assign(moved,p)
@@ -51,3 +58,36 @@ for(const start of [p,...api.exports.quarries])for(const goal of api.exports.qua
  assert.ok(path.length&&dist(path[0],goal)<=1.02&&path.every(n=>!blocked(n.x,n.z)))
 }
 console.log('All quarry routes reachable after village completion')
+// A route between two quarries does not cover departures from the map edge.
+// Check every walkable position on a four-metre grid with the entire village built.
+let trips=0
+for(let x=-34;x<=34;x+=4)for(let z=-31;z<=31;z+=4){
+ if(blocked(x,z))continue
+ for(const q of api.exports.quarries){
+  const trip=api.exports.mineTrip({boot:0},{x,z},q,route)
+  assert.ok(trip&&trip.harvest>=2&&trip.total>=trip.harvest,'round trip '+[x,z,q.name])
+  trips++
+ }
+}
+assert.equal(trips,1596)
+const near=api.exports.quarries[0],far=api.exports.quarries[2]
+const normal=api.exports.mineTrip({boot:0},near,far,route)
+const upgraded=api.exports.mineTrip({boot:3},near,far,route)
+assert.ok(upgraded.harvest<normal.harvest&&upgraded.total<normal.total)
+console.log(trips+' mine trips OK · full village, snowfield edges and boot upgrades')
+const {fitMarker}=api.exports
+for(const [w,h] of [[320,568],[360,740],[390,844],[740,360],[1280,720]]){
+ const reserved=[
+  {left:0,right:w,top:0,bottom:70},
+  {left:w-165,right:w-10,top:80,bottom:156},
+  {left:10,right:131,top:77,bottom:202},
+  {left:w-196,right:w,top:h-88,bottom:h},
+  {left:8,right:96,top:h-95,bottom:h}
+ ]
+ for(const x of [-100,w*.5,w+100])for(const y of [-20,h*.5,h+20]){
+  const [a,b]=fitMarker(x,y,90,96,w,h,reserved)
+  assert.ok(a>=45&&a<=w-45&&b>=96&&b<=h)
+  assert.ok(reserved.every(r=>a+45<=r.left||a-45>=r.right||b<=r.top||b-96>=r.bottom),'unobstructed marker '+[w,h,x,y,a,b])
+ }
+}
+console.log('45 marker placements clear of the HUD and viewport edges')

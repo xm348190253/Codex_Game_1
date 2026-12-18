@@ -12,6 +12,6 @@ export function createGraphics(canvas,world,siege,trees){
  return {
   plot:{root:node(),stack:[]},actor:()=>({root:node(),turn:node(),pose:noop}),
   house:(id,x,z)=>node(x,z),weaponFlash:{hit:noop},
-  resize:noop,toss:noop,burst:noop,track:noop,draw:noop
+  resize:noop,toss:noop,burst:noop,blast:noop,track:noop,draw:noop
  }
 }

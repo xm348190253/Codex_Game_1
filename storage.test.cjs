@@ -57,6 +57,26 @@ async function test(){
   assert.deepEqual(newTab().issues,[['corrupt',false]],JSON.stringify(bad))
  }
  console.log('World, workers, forest, backpack and construction limits OK')
+ const enemy={id:0,hp:48,max:48,side:-1,x:0,distance:10,speed:2,power:7,stun:0,windup:0,hit:0,flash:0,delay:0}
+ const raid={active:true,enemies:[enemy]}
+ const map={...bare,v:2,mines:Array(6).fill(0)}
+ for(const bad of [
+  {siege:{active:true,enemies:[]}},
+  {siege:{...raid,enemies:[{...enemy,target:'rush'}]}},
+  {siege:{...raid,enemies:[{...enemy,boss:'no'}]}},
+  {siege:{...raid,enemies:[{...enemy,cat:5,cast:2,casts:1}]}},
+  {world:{...map,trip:{kind:'mine',id:6,elapsed:1}}},
+  {world:{...map,trip:{kind:'mine',id:1,elapsed:2}}},
+  {world:{...map,trip:{kind:'invalid'}}}
+ ]){
+  const raw=JSON.stringify(bad)
+  files.set(key,raw)
+  const tab=newTab()
+  assert.deepEqual(tab.issues,[['corrupt',false]],raw)
+  assert.equal(tab.save({}),false)
+  assert.equal(files.get(key),raw)
+ }
+ console.log('Incomplete waves, invalid charges, impossible casts and invalid travel saves rejected')
  files.set(key,JSON.stringify(legacy))
  const old=newTab(),fresh=newTab()
  assert.deepEqual(fresh.data,legacy)

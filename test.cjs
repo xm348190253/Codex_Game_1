@@ -3,6 +3,9 @@
 const fs=require('node:fs'),path=require('node:path'),esbuild=require('esbuild')
 const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
 const groups={
+ tactics:[['archerBlock'],['dualRush'],['splitVolley'],['departMine','mineInProgress','resumeMining','checkYield'],
+  ['shareForest'],['surveyTrip','resumeSurvey'],['escortTrip','resumeEscort'],
+  ['mineBudget','resumeHome'],['returnControls'],['battleSignals'],['touchCancel']],
  rescue:[['westBridge','rescueReturn','rescueTimeout']],
  combat:[['siegeBreak','breakResume'],['finishRescue','endless'],['changeGear']],
  village:[['campaign','retryCampaign','report','finishCampaign']],
@@ -17,7 +20,7 @@ const groups={
 }
 const rates=[5,15,30,60,120]
 function compile(scene=false){
- const files=['tests/browser.js','game.js','campaign.scenario.js','tests/frontier.js','tests/scenarios.js']
+ const files=['tests/browser.js','game.js','campaign.scenario.js','tests/frontier.js','tests/tactics.js','tests/scenarios.js']
  const alias=scene?{'#device':'./tests/device.js'}:{'#graphics':'./tests/graphics.js'}
  const result=esbuild.buildSync({
   absWorkingDir:__dirname,stdin:{contents:files.map(read).join('\n'),resolveDir:__dirname},

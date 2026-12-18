@@ -83,7 +83,11 @@ function evolve(type,branch){
  startWave(s)
  s.enemies.forEach((b,j)=>Object.assign(b,{delay:0,x:[0,.6,-.6,0,0][j],side:-1,
    distance:[9,9.7,10.4,12.5,17][j],stun:0,hp:200,max:200,ram:j===4}))
- for(let j=0;j<22;j++)tick(s,dt,noop)
+ const hits=[]
+ for(let j=0;j<22;j++)tick(s,dt,(event,b,kind,radius)=>{
+  if(event==='blast')hits.push([kind,radius])
+ })
+ assert.deepEqual(hits,type===1?[['shell',branch===1?4:2.6]]:type===2&&branch===1?[['ice',3]]:[])
  return s.enemies
 }
 assert.deepEqual(evolve(0,1).map(b=>b.hp),[172,172,172,200,200],'three separate bolts')

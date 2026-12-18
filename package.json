@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "imports": {
     "#graphics": "./graphics.js",
@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.cjs",
     "dev": "node dev.cjs",
+    "preview:check": "node tests/preview.cjs",
     "bench": "node bench.cjs",
     "test": "node check.cjs",
     "test:watch": "node dev.cjs --tests-only",

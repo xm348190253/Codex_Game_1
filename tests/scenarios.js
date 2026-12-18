@@ -617,6 +617,10 @@ function guardFire(){
  cmd('back')
 }
 const scenarios={
+ archerBlock,dualRush,splitVolley,departMine,mineInProgress,resumeMining,checkYield,
+ shareForest,surveyTrip,resumeSurvey,escortTrip,resumeEscort,
+ mineBudget,resumeHome,returnControls,
+ battleSignals,touchCancel,
  fieldTrip,returnTrip,towerPaths,towerReload,frostFight,frostReload,santaRaid,gingerRaid,gingerReload,
    stockWorkers,stockBattle,stockResume,repairFirst,talentResume,guardFire,
  campaign,retryCampaign,report,finishCampaign,buildTower,makeSword,skipChoice,fullPack,controls,

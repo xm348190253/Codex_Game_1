@@ -1,5 +1,5 @@
 import {icon} from './icons'
-import {count,fronts,ready,ramNotice,wallMax,cats,forecast} from './siege'
+import {count,fronts,ready,ramNotice,wallMax,cats,forecast,chargeLeft,rushTime} from './siege'
 import {pads} from './towers'
 import {talents} from './progression'
 
@@ -8,7 +8,11 @@ export function nextEnemy(s){
  let next=null
  for(const b of s.enemies){
   if(!b.hp)continue
-  if(b.target==='rush')return b
+  if(b.target==='rush'){
+   if(next?.target!=='rush'||chargeLeft(b)<chargeLeft(next))next=b
+   continue
+  }
+  if(next?.target==='rush')continue
   const delay=Math.max(0,b.delay),best=next?Math.max(0,next.delay):Infinity
   if(delay<best||delay===best&&b.distance<next.distance)next=b
  }
@@ -82,11 +86,22 @@ export function talentPanel(s,action){
 }
 
 export function gateLabel(s,side){
- let n=0,rush=false
- for(const b of s.enemies)if(b.side===side&&b.hp){n++;if(b.target==='rush')rush=true}
+ let n=0,ram=null,inside=false
+ for(const b of s.enemies)if(b.side===side&&b.hp){
+  n++
+  if(b.target==='rush')ram=b
+  if(b.insideGate)inside=true
+ }
  const gate=s.gate[side<0?0:1]
  const status=s.wall?(gate?gate+'/'+wallMax(s):'已破'):'未设防'
- return {rush,label:'<span>'+(side<0?'北门 ↑':'南门 ↓')+'<small>'+status+'</small></span><b>'+(rush?'冲撞':n?n+' 只':'安全')+'</b>'}
+ let text=n?n+' 只':'安全',bar=''
+ if(ram){
+  const remaining=Math.ceil(chargeLeft(ram)*10)/10
+  const label=ram.frozen?'冻结':ram.stun?'眩晕':remaining?remaining.toFixed(1)+' 秒':'突进中'
+  text='冲撞<small>'+label+'</small>'
+  bar='<i style="width:'+Math.min(100,Math.floor(100*ram.rush/rushTime))+'%"></i>'
+ }else if(inside)text+='<small>已闯入</small>'
+ return {rush:!!ram,label:'<span>'+(side<0?'北门 ↑':'南门 ↓')+'<small>'+status+'</small></span><b>'+text+'</b>'+bar}
 }
 
 // Derive medals from saved milestones so returning players keep their progress.

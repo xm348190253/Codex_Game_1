@@ -2,7 +2,7 @@
 const {Worker}=require('node:worker_threads')
 const {availableParallelism}=require('node:os')
 const started=performance.now()
-const suites=['test','timing.test','storage.test','balance.test','navigation.test','forest.test']
+const suites=['test','timing.test','storage.test','balance.test','navigation.test','forest.test','effects.test']
 function execute(name){
  return new Promise((resolve,reject)=>{
   const w=new Worker(require.resolve('./'+name+'.cjs'),{argv:name==='test'?['all']:[]})

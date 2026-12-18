@@ -6,6 +6,7 @@ import {guardScene} from './guards'
 import {createDaylight} from './daylight'
 import {expeditionScene,strikeScene} from './expedition-art'
 import {batchForest} from './forest'
+import {battleEffects} from './effects'
 const clamp=T.MathUtils.clamp
 
 // Only this adapter owns GPU resources. Keep position, camera projection,
@@ -60,16 +61,13 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
  const ring=new T.Mesh(new T.RingGeometry(.36,.425,36),new T.MeshBasicMaterial({color:0xff9d20,side:T.DoubleSide}))
  ring.rotation.x=-Math.PI/2;scene.add(ring)
 
- const particles=[],tracks=[],tosses=[]
+ const {puff,blast,draw:drawEffects}=battleEffects(scene)
+ const tracks=[],tosses=[]
  const parcel=group(null)
  log(parcel,0,0,0,.84,.145);bake(parcel)
  function toss(v,target,time){
   const m=parcel.clone();scene.add(m)
   tosses.push({m,x:v.x,z:v.z,target,start:time})
- }
- function puff(x,y,z,c,vx,vy,vz,size,life,gravity=0){
-  const m=rock(scene,c,x,y,z,size);m.castShadow=false
-  particles.push({m,vx,vy,vz,life,max:life,size,gravity})
  }
  function burst(x,z,count,wood=false){
   for(let i=0;i<count;i++){
@@ -102,12 +100,7 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   snowGeo.attributes.position.needsUpdate=true
   if(rnd()<dt*11)puff(rnd()*.8-.4,1.26,rnd()*.66-.33,0xffbd24,.19,1.59,.12,.042,.45+rnd()*.74)
   for(const v of chimneys)if(rnd()<dt*3.8)puff(v.x,v.y,v.z,0xf2f8ff,.5+rnd()*.29,1,.09,.18+rnd()*.12,1.7)
-  for(let i=particles.length-1;i>=0;i--){
-   const a=particles[i],v=a.m.position
-   a.life-=dt;a.vy-=dt*a.gravity;v.x+=dt*a.vx;v.y+=dt*a.vy;v.z+=dt*a.vz
-   a.m.scale.setScalar(a.size*Math.min(1,2*a.life/a.max))
-   if(a.life<0||v.y<0){scene.remove(a.m);particles.splice(i,1)}
-  }
+  drawEffects(dt,time)
   for(const f of tracks)f.scale.setScalar(Math.min(1,Math.max(0,f.userData.until-time)))
   while(tracks.length&&tracks[0].userData.until<time)scene.remove(tracks.shift())
   for(const {g,birth,scale,x,z} of houses){
@@ -153,5 +146,5 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   }
   renderer.render(scene,cam)
  }
- return {resize,plot,house,actor:npc=>lumberjack(scene,npc),weaponFlash,toss,burst,track,draw}
+ return {resize,plot,house,actor:npc=>lumberjack(scene,npc),weaponFlash,toss,burst,blast,track,draw}
 }

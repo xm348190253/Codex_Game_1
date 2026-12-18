@@ -1,4 +1,5 @@
 import {icon} from './icons'
+import {mineTrip} from './navigation'
 import {pads,towerName,towerTypes,towerLock,towerPrice,towerDamage,evolveCost,canPay,atPad} from './towers'
 import {weapons,owns,evolved,powerOf,gearCost,wield,weaponLock} from './progression'
 
@@ -39,14 +40,21 @@ export function towerPanel(p,i,pos,action){
  }
  return title+body+(!branch?action('mines','去采石','secondary'):'')+action('defense','返回防御','secondary')+action('back','完成')
 }
-export function minePanel(p,mines,pos,action){
+export function minePanel(p,mines,pos,action,route){
  const distance=q=>Math.hypot(q.x-pos.x,q.z-pos.z)
- return '<h2>雪原采石</h2>'+materials(p)+'<p>选矿点自动前往，停下开采 2 秒。石头单独存放，矿脉每 35 秒恢复。远郊矿脉的产量翻倍。</p>'+
+ const limit=p.siege.active?'夜战中':Math.ceil(p.siege.wait)+' 秒后入夜'
+ return '<h2>雪原采石</h2>'+materials(p)+'<p class="forecast">'+limit+' · 往返含开采 2 秒和返回篝火</p>'+
   [...mines].sort((a,b)=>distance(a)-distance(b)).map(q=>{
-   const seconds=Math.ceil(distance(q)/(5.6*(1+p.boot*.2)))+2
-   return row('stone',q.name+' · '+q.yield+' 石',q.wait?'矿脉恢复中':'单程含采集约 '+seconds+' 秒',
+   const trip=q.wait?null:mineTrip(p,pos,q,route)
+   let detail=q.wait?'矿脉恢复中':'暂时无法估时'
+   if(trip){
+    detail='采完约 '+trip.harvest+' 秒 · 往返约 '+trip.total+' 秒'
+    if(!p.siege.active&&trip.total>=p.siege.wait)detail+='<br><strong>可能来不及回防</strong>'
+   }
+   return row('stone',q.name+' · '+q.yield+' 石',detail,
     action('mine'+q.id,q.wait?Math.ceil(q.wait)+' 秒':'去开采','',!!q.wait||p.carrying))
-  }).join('')+(p.carrying?'<p>请先护送旅人回营。</p>':'')+action('back','返回营地','secondary')
+  }).join('')+'<p>石头单独存放，矿脉 35 秒恢复。远郊产量翻倍。<br>点「回营」或按 F 折返。估时不含停留和战斗。</p>'+
+  (p.carrying?'<p>请先护送旅人回营。</p>':'')+action('back','关闭地图','secondary')
 }
 export function arsenal(p,action,canUpgrade){
  const id=wield(p),w=weapons[id],next=p.weapon<3?weapons[p.weapon+1]:null
