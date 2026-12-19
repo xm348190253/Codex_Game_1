@@ -1,5 +1,5 @@
 import {plots} from './world'
-import {costs,fortify,ready,repair,canReach,incoming,bearZ,damage,frost} from './siege'
+import {costs,fortify,ready,repair,canReach,incoming,bearZ,damage,frost,needsShot,chargeLeft,rushTime,breached} from './siege'
 import {pay,towerLock,towerReady} from './towers'
 
 export const weapons=[
@@ -31,6 +31,17 @@ export function inRange(b,pos,id){
 export function rangedTargets(s,pos,id){
  const dist=b=>Math.hypot(b.x-pos.x,bearZ(b)-pos.z)
  return s.enemies.filter(b=>inRange(b,pos,id)).sort((a,b)=>dist(a)-dist(b))
+}
+// Targets arrive in distance order. Keep that order within a threat class.
+export function rangedFocus(s,targets){
+ let best=Infinity,chosen=null
+ for(const b of targets){
+  if(!needsShot(s,b))continue
+  const rank=b.target==='fire'&&s.fire<=b.power&&!b.stun&&!b.frozen?0:
+   b.target==='rush'&&chargeLeft(b)<=rushTime?1:breached(b)?2:3
+  if(rank<best){chosen=b;best=rank}
+ }
+ return chosen
 }
 export function shoot(p,pos,foe,id,skill=false){
  const s=p.siege
@@ -87,6 +98,12 @@ export const repairGold=20
 // as carried wood and cannot be spent on upgrades or construction.
 export const reserveSize=3
 export const stocked=p=>p.reserve===reserveSize
+export function crewJob(p){
+ const site=Math.max(0,tasks[p.stage][3]-3-p.paid)
+ const reserve=p.siege.active?0:reserveSize-p.reserve
+ const stocking=reserve>0&&(p.reserveFirst||!site)
+ return {stocking,quota:stocking?reserve:site,remaining:site+reserve}
+}
 export const canMend=p=>costs(p.siege)[3]!=null&&(stocked(p)||p.wood>=3)
 export function weaponLock(p){
  if(p.weapon===1&&p.stage<3)return '需建成工匠小屋'

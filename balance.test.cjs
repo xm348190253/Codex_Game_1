@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict')
 const api={exports:{}}
 const build=require('esbuild').buildSync({
- stdin:{contents:"export * from './siege'; export * from './progression'",resolveDir:__dirname},
+ stdin:{contents:"export * from './siege'; export * from './progression'; export * from './towers'",resolveDir:__dirname},
  bundle:true,platform:'node',write:false
 })
 new Function('module',build.outputFiles[0].text)(api)
@@ -97,3 +97,72 @@ assert.deepEqual(evolve(1,2).map(b=>b.stun>0),[true,true,true,false,false],'impa
 assert.deepEqual(evolve(2,1).map(b=>b.chill||0),[1,1,1,0,0],'frost spread')
 assert.deepEqual(evolve(2,2).map(b=>b.frozen>0),[true,false,false,false,false],'freeze single')
 console.log('All six tower specializations OK')
+
+// A standing order is a preference, never a reason to stop firing or to
+// retarget a shot already launched. Check actual, capped damage on impact.
+const {assignTower,restoreSiege,damage,castSkill}=api.exports
+function twoGates(){
+ const s=newSiege()
+ s.wave=6;s.towers[0]=2;startWave(s)
+ for(const b of s.enemies)b.delay=9
+ Object.assign(s.enemies[0],{distance:4,delay:0})
+ Object.assign(s.enemies[1],{distance:9,delay:0})
+ return s
+}
+for(const order of [0,-1,1]){
+ const s=twoGates()
+ assert.equal(assignTower(s,1,order),false,'cannot assign an empty pad')
+ assert.equal(assignTower(s,0,2),false)
+ assert.equal(assignTower(s,0,order),true)
+ tick(s,dt,noop)
+ const id=order===1?1:0
+ assert.equal(s.shots[0].target,id)
+ const clock=s.cool[0]
+ assert.ok(assignTower(s,0,order===1?-1:1))
+ assert.equal(s.cool[0],clock)
+ const restored=restoreSiege(JSON.parse(JSON.stringify(s)))
+ assert.deepEqual(restored,s)
+ const hp=s.enemies[id].hp
+ for(let i=0;i<22;i++)tick(s,dt,noop)
+ assert.equal(s.enemies[id].hp,hp-15)
+ assert.equal(s.stats.byTower[0],15)
+}
+for(const reason of ['dead','out of range','delayed','covered']){
+ const s=twoGates(),b=s.enemies[1]
+ assignTower(s,0,1)
+ if(reason==='dead')b.hp=0
+ if(reason==='out of range')b.distance=18
+ if(reason==='delayed')b.delay=2
+ if(reason==='covered')s.shots.push({target:1,tower:1,t:.1,kind:'arrow',damage:b.hp})
+ tick(s,dt,noop)
+ assert.equal(s.shots.at(-1).target,0,reason+' on the preferred side')
+}
+{
+ const s=twoGates()
+ s.towers[0]=4;s.branches[0]=1
+ s.wall=1;s.gate=[0,65]
+ Object.assign(s.enemies[2],{delay:0,distance:10})
+ Object.assign(s.enemies[3],{delay:0,distance:11,target:'rush',rush:.8})
+ assignTower(s,0,1)
+ tick(s,dt,noop)
+ assert.equal(s.enemies[3].target,'rush','the southern wall is still being charged')
+ assert.deepEqual(s.shots.map(a=>a.target),[3,1,0],'prioritize the charge on the selected side, then cover the other gate')
+}
+{
+ const s=twoGates()
+ s.types[0]=1;s.enemies[0].hp=3
+ Object.assign(s.enemies[2],{delay:0,distance:5,x:.1,hp:7,ram:false})
+ for(let i=0;i<22;i++)tick(s,dt,noop)
+ assert.equal(s.stats.byTower[0],10,'splash damage excludes overkill')
+ const b=s.enemies[1]
+ b.hp=11
+ const state={held:5,staff:true,siege:s}
+ assert.ok(castSkill(state,{x:0,z:6},noop))
+ assert.equal(s.stats.byHero,11)
+ Object.assign(s.enemies[4],{delay:0,hp:8})
+ assert.ok(drum(s,noop))
+ assert.equal(s.stats.byDrum,8)
+ damage(s,b,99,noop)
+ assert.equal(s.stats.byHero,11,'no damage to defeated units')
+}
+console.log('Tower orders, cross-gate support, in-flight targets and actual damage OK')

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>雪松营地 1.1.1 · 双门预警与雪原返程</title>
+<title>雪松营地 GAME_VERSION · 雪原地图与双门调度</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23172e49'/%3E%3Ccircle cx='26' cy='10' r='5' fill='%23ffce55'/%3E%3Cpath d='M16 4 8 16h4L5 26h9v5h4v-5h9l-7-10h4Z' fill='%23adebdb'/%3E%3C/svg%3E">
 <style>/*STYLE*/</style>
 </head>
 <body>
@@ -11,14 +12,14 @@
 <canvas id="scene" aria-label="雪松营地，用方向键、WASD 或点击雪地移动"></canvas>
 <div id="shade"></div>
 <div id="world">
-  <div id="target"></div><div id="guide"></div><div id="treebar" hidden><i></i></div>
+  <button id="target" title="前往工地交付木材"></button><button id="guide" aria-label="前往标记的树木伐木"></button><div id="treebar" hidden><i></i></div>
   <div id="heroBar" class="health" hidden><i></i></div>
   <div id="rest" hidden><span id="restIcon"></span><span id="restLabel"></span></div>
 </div>
 <header>
   <button class="panel badge" id="camp"><span id="crest"></span><span>雪松营地 <b id="level"></b><small id="progress"></small></span></button>
   <div id="stock"><div class="panel" id="wood"></div><button class="panel" id="stone" title="打开采石地图"></button><div class="panel" id="gold"></div></div>
-  <div class="tools"><button class="panel" id="sound" aria-label="切换音效"></button><button class="panel" id="pause" aria-label="暂停"></button></div>
+  <div class="tools"><button class="panel" id="atlasBtn" title="雪原地图 (M)" aria-label="雪原地图"></button><button class="panel" id="sound" aria-label="切换音效"></button><button class="panel" id="pause" aria-label="暂停"></button></div>
 </header>
 <button id="mission"></button>
 <div id="outlook">
@@ -46,7 +47,8 @@
 <nav><button id="defend"></button><button id="plans"></button><button id="shop"></button></nav>
 </main>
 <div id="saveAlert" role="alert" hidden>进度未能保存，请检查浏览器存储权限和剩余空间</div>
-<div id="overlay" hidden><section class="panel" role="dialog" aria-modal="true" aria-label="营地菜单"><button id="close" aria-label="关闭">×</button><div id="content"></div></section></div>
+<div id="renderAlert" role="alert" hidden>画面中断，游戏已暂停。<br>正在等待浏览器恢复画面…</div>
+<div id="overlay" hidden><section class="panel" role="dialog" aria-modal="true" aria-labelledby="menuTitle" tabindex="-1"><button id="close" aria-label="关闭">×</button><div id="content"></div></section></div>
 <noscript>请启用 JavaScript 后再进入雪松营地。</noscript>
 <!-- THREE_LICENSE -->
 <script>/*GAME*/</script>

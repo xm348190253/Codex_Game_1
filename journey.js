@@ -1,5 +1,5 @@
 import {icon} from './icons'
-import {count,fronts,ready,ramNotice,wallMax,cats,forecast,chargeLeft,rushTime} from './siege'
+import {count,fronts,ready,ramNotice,wallMax,cats,forecast,chargeLeft,rushTime,breached,catIn} from './siege'
 import {pads} from './towers'
 import {talents} from './progression'
 
@@ -22,6 +22,7 @@ export function nextEnemy(s){
 // Each hint and the action behind it come from the same decision.
 export function firstNight(p){
  const {wood,weapon,stage,siege:s}=p
+ if(s.failed)return ['篝火熄灭','重燃后重新备战','lost']
  if(p.carrying&&!s.active)return ['护送旅人','点击返回篝火','rescue']
  if(s.active){
   const next=nextEnemy(s)
@@ -56,6 +57,13 @@ export function choicePanel(action){
   '<p>天黑后熊群会袭击篝火，守到最后就能得到金币。</p>'+action('back','先留着','secondary')
 }
 
+function damageReport(st){
+ const rows=[['角色',st.byHero],...pads.map((p,i)=>[p.name,st.byTower[i]]),['战鼓',st.byDrum]].filter(([,n])=>n>0)
+ const total=rows.reduce((n,row)=>n+row[1],0)
+ if(!total)return ''
+ return '<details class="ledger"><summary>有效伤害　'+total+' <small><span>查看明细</span><span>收起明细</span></small></summary>'+
+  rows.sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<div><span>'+label+'</span><i><b style="width:'+100*n/total+'%"></b></i><strong>'+n+'</strong></div>').join('')+'</details>'
+}
 export function reportPanel(p,action){
  const s=p.siege,st=s.stats,lost=s.failed,wave=lost?s.wave:s.wave-1
  const finale=!lost&&p.finishNight===wave
@@ -70,9 +78,11 @@ export function reportPanel(p,action){
   (lost?'<p>建筑和物资已保留，重燃后有 45 秒备战。</p>':'<div class="prize">'+icon('gold')+' +'+p.result+' <small>已入账</small></div>')+
   '<div class="metrics">'+metrics.map(([label,n])=>'<div>'+label+'<strong>'+n+'</strong></div>').join('')+'</div>'+
   (st.stops?'<small>打断冲撞 '+st.stops+' 次</small>':'')+
+  damageReport(st)+
   '<p class="forecast">'+(lost?'重试':'下一夜')+' · '+forecast(s)+'</p>'+
   (cats[s.wave]?'<p>首领会召唤'+cats[s.wave].guard+'，可用冰霜法杖拖延。</p>':'')+
-  (s.wave===2?'<p>西桥外有人求救，天黑前护送回营可获得维修包。</p>':'')+
+  (s.wave===2&&p.rescueWave!==s.wave?'<p>西桥外有人求救，天黑前护送回营可获得维修包。</p>':'')+
+  (lost&&p.rescueWave===s.wave?'<p>今天的旅人已获救'+(p.kit?'，维修包仍在。':'。')+'</p>':'')+
   (s.wave>=3?'<p>'+ramNotice(s)+' · 看到蓄力后敲鼓或贴身拦截</p>':'')+
   (wave===3&&!lost&&!s.talent?'<p>已解锁专长，继续后可三选一。</p>':'')+
   (lost?'<p>'+advice+'</p>'+action('retry','重燃篝火'):
@@ -90,18 +100,20 @@ export function gateLabel(s,side){
  for(const b of s.enemies)if(b.side===side&&b.hp){
   n++
   if(b.target==='rush')ram=b
-  if(b.insideGate)inside=true
+  if(breached(b))inside=true
  }
  const gate=s.gate[side<0?0:1]
  const status=s.wall?(gate?gate+'/'+wallMax(s):'已破'):'未设防'
- let text=n?n+' 只':'安全',bar=''
+ const boss=catIn(s)
+ const reserved=boss?.cast>0&&(side===1?boss.casts===0:cats[boss.cat].casts===2)
+ let text=n?n+' 只':reserved?'待召唤':'安全',bar=''
  if(ram){
   const remaining=Math.ceil(chargeLeft(ram)*10)/10
   const label=ram.frozen?'冻结':ram.stun?'眩晕':remaining?remaining.toFixed(1)+' 秒':'突进中'
   text='冲撞<small>'+label+'</small>'
   bar='<i style="width:'+Math.min(100,Math.floor(100*ram.rush/rushTime))+'%"></i>'
  }else if(inside)text+='<small>已闯入</small>'
- return {rush:!!ram,label:'<span>'+(side<0?'北门 ↑':'南门 ↓')+'<small>'+status+'</small></span><b>'+text+'</b>'+bar}
+ return {rush:!!ram,inside,label:'<span>'+(side<0?'北门 ↑':'南门 ↓')+'<small>'+status+'</small></span><b>'+text+'</b>'+bar}
 }
 
 // Derive medals from saved milestones so returning players keep their progress.

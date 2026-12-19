@@ -7,6 +7,7 @@ import {createDaylight} from './daylight'
 import {expeditionScene,strikeScene} from './expedition-art'
 import {batchForest} from './forest'
 import {battleEffects} from './effects'
+import {wayfinding} from './wayfinding'
 const clamp=T.MathUtils.clamp
 
 // Only this adapter owns GPU resources. Keep position, camera projection,
@@ -62,7 +63,7 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
  ring.rotation.x=-Math.PI/2;scene.add(ring)
 
  const {puff,blast,draw:drawEffects}=battleEffects(scene)
- const tracks=[],tosses=[]
+ const marks=wayfinding(scene),tosses=[]
  const parcel=group(null)
  log(parcel,0,0,0,.84,.145);bake(parcel)
  function toss(v,target,time){
@@ -101,8 +102,6 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   if(rnd()<dt*11)puff(rnd()*.8-.4,1.26,rnd()*.66-.33,0xffbd24,.19,1.59,.12,.042,.45+rnd()*.74)
   for(const v of chimneys)if(rnd()<dt*3.8)puff(v.x,v.y,v.z,0xf2f8ff,.5+rnd()*.29,1,.09,.18+rnd()*.12,1.7)
   drawEffects(dt,time)
-  for(const f of tracks)f.scale.setScalar(Math.min(1,Math.max(0,f.userData.until-time)))
-  while(tracks.length&&tracks[0].userData.until<time)scene.remove(tracks.shift())
   for(const {g,birth,scale,x,z} of houses){
    const t=clamp((time-birth)*1.7,0,1)
    const shrink=Math.abs(pos.x-x)<1.96&&pos.z<z-.5&&pos.z>z-4.9
@@ -123,10 +122,6 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   }
  }
 
- function track(pos,angle,side,time){
-  const f=group(scene,pos.x,.053,pos.z);f.rotation.y=angle;f.userData.until=time+4.5
-  rock(f,0x94b5cf,side*.14,0,0,.075,.014,.137).castShadow=false;tracks.push(f)
- }
  function draw(dt,time,cx,cz,right,top,phase,pos,place,prey,open,carrying,destination){
   effects(dt,time,pos,cx,cz)
   if(cam.top!==top||cam.right!==right){
@@ -137,6 +132,7 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   cam.position.set(cx,sin*34,cz+cos*34);cam.lookAt(cx,0,cz)
   updateDaylight(phase.id,phase.progress,time,cam)
   drawGuards(siege,time,place,prey)
+  marks.draw(pos,destination,siege.orders,time)
   drawExpedition(open,carrying,pos,time,houses[5])
   weaponFlash.draw(time)
   ring.visible=!!destination
@@ -146,5 +142,5 @@ export function createGraphics(canvas,world,siege,trees,houses,mines){
   }
   renderer.render(scene,cam)
  }
- return {resize,plot,house,actor:npc=>lumberjack(scene,npc),weaponFlash,toss,burst,blast,track,draw}
+ return {resize,plot,house,actor:npc=>lumberjack(scene,npc),weaponFlash,toss,burst,blast,track:marks.track,draw}
 }

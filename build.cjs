@@ -3,6 +3,7 @@ const options={absWorkingDir:__dirname,entryPoints:['game.js'],bundle:true,write
 function page(result){
  const js=result.outputFiles[0].text
  return fs.readFileSync('layout.html','utf8')
+  .replace('GAME_VERSION',JSON.parse(fs.readFileSync('package.json','utf8')).version)
   .replace('/*STYLE*/',()=>fs.readFileSync('style.css','utf8'))
   .replace(/CAT_(santa|ginger)/g,(_,id)=>'data:image/jpeg;base64,'+fs.readFileSync('assets/'+id+'.jpg','base64'))
   .replace('/*GAME*/',()=>js.replace(/<\/script/gi,'<\\/script'))

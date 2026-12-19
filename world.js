@@ -13,3 +13,5 @@ export const home={x:-6.2,z:-2.25}
 export const plots=[[6.2,-2.1],[-7.2,11.7],[7.28,11.88],[-6.88,-13.5],[7.02,-13.56]]
 export const bridgeZ=3.6
 export function riverX(z){return -16.8+Math.sin(z*.38)*1.27-Math.cos(z*.23)*.71}
+export const groundHeight=(x,z)=>Math.abs(riverX(bridgeZ)-x)<1.6&&Math.abs(z-bridgeZ)<.9?.26:.02
+export const strideTime=.155

@@ -153,7 +153,7 @@ function arrow(scene,kind){
  bake(m);return m
 }
 function health(world,type){
- const el=document.createElement('div');el.className='health '+type
+ const el=document.createElement('div');el.className='health '+type;el.hidden=true
  const fill=document.createElement('i');el.append(fill);world.append(el)
  return {el,set(place,x,y,z,ratio){el.hidden=false;fill.style.width=ratio*100+'%';place(el,x,y,z)}}
 }

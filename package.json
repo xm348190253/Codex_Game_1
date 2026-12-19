@@ -1,5 +1,5 @@
 {
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "imports": {
     "#graphics": "./graphics.js",
@@ -14,7 +14,8 @@
     "test:watch": "node dev.cjs --tests-only",
     "test:quick": "node test.cjs 30",
     "test:scene": "node test.cjs 30 --scene",
-    "test:release": "node check.cjs && node test.cjs all --scene && node build.cjs"
+    "test:package": "node tests/package.cjs",
+    "test:release": "node check.cjs && node test.cjs all --scene && node build.cjs && node tests/package.cjs"
   },
   "dependencies": {
     "esbuild": "^0.25.10",

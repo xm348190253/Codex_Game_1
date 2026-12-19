@@ -161,7 +161,7 @@ function battleSignals(){
 }
 function touchCancel(){
  show('pause')
- verify($('content').innerHTML.includes('v1.1.1'),'game release number')
+ verify($('content').innerHTML.includes('雪松营地 · v1.2.0</small>'),'game release number')
  show('')
  const touch={clientX:120,clientY:700,button:0,pointerId:1,pointerType:'touch'}
  canvas.onpointerdown(touch);advance(.1)

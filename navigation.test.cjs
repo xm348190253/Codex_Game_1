@@ -91,3 +91,57 @@ for(const [w,h] of [[320,568],[360,740],[390,844],[740,360],[1280,720]]){
  }
 }
 console.log('45 marker placements clear of the HUD and viewport edges')
+const sides=[{left:0,right:72,top:0,bottom:568},{left:240,right:320,top:0,bottom:568}]
+assert.equal(fitMarker(160,290,200,43,320,568,sides,true),null,'a long prompt must wrap in a narrow gap')
+assert.deepEqual(fitMarker(160,290,120,62,320,568,sides,true),[160,290])
+assert.equal(fitMarker(160,290,330,43,320,568,[],true),null,'reject an over-wide tooltip before trying a smaller width')
+
+// Recheck independent points along each edge, not just the grid nodes.
+for(const [buildings,expected] of [[houses.slice(0,1),1614],[houses,1596]]){
+ const nav=createNavigation(trees,buildings)
+ let journeys=0,clips=0,segments=0
+ function inspect(from,to,r){
+  const path=nav.route(from,to,r)
+  let pos=from
+  for(let i=path.length-1;i>=0;i--){
+   const next=path[i]
+   segments++
+   for(let k=1;k<=16;k++){
+    if(nav.blocked(pos.x+(next.x-pos.x)*k/16,pos.z+(next.z-pos.z)*k/16)){clips++;break}
+   }
+   pos=next
+  }
+  assert.ok(dist(pos,to)<=r,'unreachable destination '+[from.x,from.z,to.x,to.z])
+  return pos
+ }
+ for(let x=-34;x<=34;x+=4)for(let z=-31;z<=31;z+=4){
+  if(nav.blocked(x,z))continue
+  for(const q of api.exports.quarries){
+   const at=inspect({x,z},q,api.exports.approach.mine)
+   inspect(at,api.exports.campfire,api.exports.approach.camp)
+   journeys++
+  }
+ }
+ assert.equal(journeys,expected)
+ assert.equal(clips,0,'a route crossed solid geometry between nodes')
+ console.log(journeys+' round trips · '+segments+' segments clear between nodes · '+buildings.length+' buildings')
+}
+const geom=createNavigation([{x:3,z:1,hp:6}],[{x:-4,z:4,id:0}])
+for(const [x,z,a,b] of [[-.19,1.07,.2,1.07],[2.81,1.49,3.2,1.49],[-2.58,2.53,-2.19,2.92]]){
+ assert.ok(!geom.blocked(x,z)&&!geom.blocked(a,b))
+ assert.ok(!geom.clearStep(x,z,a,b)&&!geom.clearStep(a,b,x,z),'clip rejected from either direction')
+}
+assert.ok(geom.clearStep(2.7,1.52,3.1,1.52))
+
+// The closest pine can be behind a worker who is walking to a distant plot.
+const logs=[{x:-2,z:3,hp:6},{x:3,z:3,hp:6},{x:4,z:3,hp:6}]
+const crew=createNavigation(logs,[]),from={x:0,z:3},to={x:10,z:3}
+assert.equal(crew.nearest(from),logs[0],'the player still selects the nearest tree')
+assert.equal(crew.harvestTarget(from,to,3),logs[1],'shorter trip to the plot')
+logs[1].hp=1
+assert.equal(crew.harvestTarget(from,to,3),logs[2],'prefer a full load when otherwise similar')
+assert.equal(crew.harvestTarget(from,to,1),logs[1],'use a partial tree to finish a small order')
+assert.equal(crew.harvestTarget(from,to,3,logs[2],logs[0]),logs[1],'respect both claims')
+logs[1].hp=0
+assert.equal(crew.harvestTarget(from,to,3,logs[2],logs[0]),logs[0],'can share the last unreserved pine')
+assert.equal(crew.harvestTarget(from,to,3,logs[2],logs[2]),logs[0])

@@ -3,12 +3,18 @@
 body{margin:0;overflow:hidden;background:#d7eefb;color:white;font: bold 16px/1.4 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;touch-action:none}
 button{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;transition:scale .12s,filter .12s}
 button:active{scale:.95}button:hover{filter:brightness(1.09)}button:disabled{cursor:default;filter:saturate(.35);opacity:.72}
+button:focus-visible,summary:focus-visible{outline:3px solid #fff3a1;outline-offset:2px;box-shadow:0 0 0 6px #173658}
+@media(prefers-reduced-motion:reduce){
+ button,#hint,#toast,#bossLife,#lifeFill{transition:none}
+ #world #guide,#vitals.critical #shelter{animation:none}
+ #world .fly{animation:none}
+}
 svg{width:1em;height:1em;vertical-align:middle;overflow:visible;flex:none}
 #scene,#world,#shade,#overlay{position:fixed;inset:0;width:100%;height:100%}
 #scene{cursor:crosshair;outline:none}
 #world,#shade{pointer-events:none;overflow:hidden}
 #shade{background:radial-gradient(ellipse at center,transparent 54%,#3868a117 82%,#16396452 115%)}
-.panel,nav button,#target>div,.marker{background:linear-gradient(#365979,#1c3653 90%);border:2px solid #122d49;box-shadow:inset 0 2px #ffffff38,inset 0 0 0 1px #b5dcff33,0 3px #132b46,0 6px 12px #0b243b33;text-shadow:0 2px #102843}
+.panel,nav button,#target>.cost,.marker{background:linear-gradient(#365979,#1c3653 90%);border:2px solid #122d49;box-shadow:inset 0 2px #ffffff38,inset 0 0 0 1px #b5dcff33,0 3px #132b46,0 6px 12px #0b243b33;text-shadow:0 2px #102843}
 header{position:absolute;top:var(--top);left:var(--gap);right:var(--gap);display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 button,header .panel,nav{pointer-events:auto}
 .badge{display:flex;align-items:center;gap:7px;font-size:19px;height:62px;padding:0 15px 0 0;border-radius:18px;letter-spacing:.5px}
@@ -17,13 +23,15 @@ button,header .panel,nav{pointer-events:auto}
 #progress{display:flex;gap:3px;margin-top:6px;padding:2px;border-radius:5px;background:#102943;box-shadow:0 1px #ffffff30}
 #progress i{flex:1;height:6px;border-radius:2px;background:#3b5973}#progress i.on{background:linear-gradient(#ffec81,#ffaf28)}
 #stock,.tools,nav{display:flex;gap:14px;align-items:center}
-#stock{position:absolute;left:50%;transform:translateX(-50%);gap:26px}
+#stock{gap:26px}
 #stock div{display:flex;align-items:center;border-radius:20px;height:42px;min-width:110px;font:900 22px/1 system-ui;letter-spacing:.5px;padding:0 18px 0 0;justify-content:center}
 #stock svg{font-size:54px;margin:-4px 10px -4px -13px;filter:drop-shadow(0 2px 1px #16294766)}
 #stock #gold svg{font-size:47px;margin-right:14px}
 #stock small{color:#c4dcef;font-size:.78em;margin:3px 0 0 4px}
 #stock #gold{color:#ffdc6a}
 .tools button{width:46px;height:46px;border-radius:16px;font-size:26px}
+#atlasBtn{display:flex;align-items:center;justify-content:center;gap:4px;width:92px;font-size:15px;color:#ffe8a7}
+#atlasBtn svg{font-size:35px;filter:drop-shadow(0 2px 1px #0a2841)}
 #mission{position:absolute;left:var(--gap);top:calc(var(--top) + 83px);display:flex;align-items:center;text-align:left;border:2px solid #674630;border-radius:14px;padding:9px 16px 10px 9px;gap:10px;background:linear-gradient(#fff7da,#ffe4a9);box-shadow:0 3px #785031,inset 0 2px #fffef0,0 5px 10px #20345336;color:#482e24;font-size:17px;line-height:1.55}
 #mission svg{font-size:38px}#mission small{display:block;font-size:13px;color:#89613a}
 #pad{position:absolute;width:128px;height:128px;bottom:calc(var(--bottom) + 8px);left:calc(var(--gap) + 24px);border-radius:50%;border:3px solid #fff9;background:radial-gradient(circle,#3c63873b,#2b527a66);box-shadow:inset 0 1px 6px #20395342,0 2px 4px #263e5c35;pointer-events:none}
@@ -34,15 +42,15 @@ button,header .panel,nav{pointer-events:auto}
 #hint{bottom:calc(var(--bottom) + 92px)}
 #hint span{display:inline-block;width:1px;height:13px;vertical-align:middle;background:#fff6;margin:0 14px}
 kbd{font:bold 13px system-ui;background:#ebf6ff;color:#234567;border-radius:5px;padding:2px 5px;margin-right:4px;box-shadow:0 2px #8aa5bf}
-#toast{bottom:auto;top:calc(var(--top) + 85px);opacity:0;background:#132f4af5;font-size:16px;color:#ffe595;z-index:3}
+#toast{bottom:auto;top:calc(var(--top) + 85px);height:max-content;opacity:0;background:#132f4af5;font-size:16px;color:#ffe595;z-index:3;white-space:normal;text-align:center;width:max-content}
 nav{position:absolute;bottom:var(--bottom);right:var(--gap);gap:18px}
 nav button{border-radius:20px;width:80px;height:82px;font-size:15px;position:relative;line-height:1.2;letter-spacing:2px}
 nav svg{display:block;margin:-11px auto 1px;font-size:62px;filter:drop-shadow(0 2px 2px #10294566)}
 nav #shop{background:linear-gradient(#ffcf59,#dc761b);border-color:#693c26;text-shadow:0 2px #914413;box-shadow:inset 0 2px #ffe795,inset 0 0 0 2px #ffbc38,0 3px #713a1e,0 6px 12px #0b243b33}
 .ready:after{content:"";position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:100%;background:#ff4c39;border:2px solid white;box-shadow:0 2px 3px #61262166}
-#world>div{position:absolute;left:0;top:0;will-change:transform;text-align:center;white-space:nowrap}
+#world>*{position:absolute;left:0;top:0;will-change:transform;text-align:center;white-space:nowrap}
 #target,#guide{pointer-events:auto;cursor:pointer}
-#target>div{display:flex;align-items:center;padding:3px 12px 3px 5px;border-radius:14px;font:900 18px/1.2 system-ui;gap:6px}
+#target>.cost{display:flex;align-items:center;padding:3px 12px 3px 5px;border-radius:14px;font:900 18px/1.2 system-ui;gap:6px}
 #target svg{font-size:32px}
 .marker{display:block;margin:0 auto 7px;width:50px;height:50px;border-radius:50%;background:linear-gradient(#ffeb94,#ffad28);border-color:#7d4a27;box-shadow:0 2px 0 #743a22,inset 0 0 0 3px #fff1ad,0 4px 6px #61351155;font-size:38px}
 #guide{animation:bob 1.1s ease-in-out infinite}
@@ -55,8 +63,8 @@ nav #shop{background:linear-gradient(#ffcf59,#dc761b);border-color:#693c26;text-
 .fly svg{font-size:1.55em}
 @keyframes rise{0%{opacity:0;scale:.6}20%{opacity:1;scale:1.15}75%{opacity:1}100%{opacity:0;margin-top:-58px}}
 #overlay:not([hidden]){display:grid;place-items:center;background:#0e243d85;backdrop-filter:blur(4px);padding:14px}
-section.panel{position:relative;width:min(420px,100%);border-radius:25px;padding:18px;text-align:center;max-height:95dvh;overflow:auto;touch-action:pan-y}
-#close{position:absolute;right:13px;top:11px;width:34px;border-radius:12px;background:#152e47;font:28px/34px system-ui}
+section.panel{position:relative;width:min(420px,100%);border-radius:25px;padding:18px;text-align:center;max-height:calc(100dvh - 28px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scroll-padding-block:10px;outline:none}
+#close{position:absolute;right:10px;top:9px;width:36px;border-radius:12px;background:#152e47;font:28px/36px system-ui;z-index:1}
 h2{margin:0 0 16px;font-size:23px;color:#ffe4a0}
 p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 .row{background:#142e4b99;border-radius:13px;margin:7px 0;display:flex;align-items:center;text-align:left;gap:10px;padding:10px}
@@ -84,7 +92,7 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
  nav{gap:10px}nav button{font-size:13px;width:58px;height:59px;border-radius:15px}nav svg{font-size:45px}
  #pad{width:99px;height:99px;left:22px;bottom:var(--bottom)}
  #hint{display:none}#toast{top:23%;font-size:14px}
- #target>div{font-size:14px;padding:2px 7px}#target svg{font-size:25px}.marker{width:40px;height:40px;font-size:30px}
+ #target>.cost{font-size:14px;padding:2px 7px}#target svg{font-size:25px}.marker{width:40px;height:40px;font-size:30px}
 }
 @media(max-width:540px){
  #stock{position:static;transform:none;flex-direction:column;align-items:stretch;gap:7px}
@@ -109,6 +117,7 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 .health.blue i{background:#5de0ff}
 #world .health[hidden]{display:none}
 #overlay{z-index:5}
+#renderAlert:not([hidden]){position:fixed;inset:0;display:grid;place-content:center;text-align:center;color:#ffde84;background:#122d49f5;z-index:6;line-height:2}
 #overlay [hidden]{display:none}
 #defenseInfo{color:#ffde84;font-size:15px;margin:0 auto 12px}
 .defense .row small{font-size:12px}
@@ -137,8 +146,11 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 #vitals.resting #lifeFill{background:linear-gradient(#5fe690,#109675)}
 #vitals.critical #shelter{animation:signal .9s infinite alternate}
 @keyframes signal{to{box-shadow:inset 0 0 0 2px #ffe186,0 0 10px #ffce55}}
-#heroBar{width:62px;border-color:#14324e}
+#heroBar{width:62px;border-color:#14324e;z-index:1}
 #heroBar i{background:linear-gradient(#a9ff9c,#3bdb7c)}
+#heroBar.crowded{border-color:#e2ffcc;box-shadow:0 0 0 2px #132a40,0 3px 6px #152f4580}
+#heroBar.crowded:before{content:"你";position:absolute;right:calc(100% + 4px);top:50%;transform:translateY(-50%);background:#164863;border:2px solid #d7ffc4;border-radius:50%;width:19px;line-height:19px;font-size:12px;box-shadow:0 2px 3px #17345299}
+#heroBar.crowded:after{content:"";position:absolute;left:50%;top:calc(100% + 3px);transform:translateX(-50%);width:16px;height:10px;background:#d7ffc4;clip-path:polygon(0 0,50% 21%,100% 0,50% 100%)}
 @media(max-width:900px),(max-height:540px){
  #vitals{border-radius:15px;grid-template-columns:143px 45px;grid-template-rows:25px 18px;gap:2px 8px;padding:5px 7px}
  #weapon{font-size:14px}#weapon small{font-size:10px}#weapon svg{font-size:29px}
@@ -198,6 +210,24 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 .metrics div{font-size:13px;background:#142e4b99;border-radius:12px;color:#b9d5f0;padding:9px 2px}
 .metrics strong{display:block;color:white;font-size:17px;margin-top:2px}
 .forecast{color:#ffdf8d;margin-bottom:4px}
+.switchGroup{display:flex;background:#112b46;border:1px solid #789cb04f;border-radius:13px;padding:4px;gap:3px;margin:6px 0}
+.switchGroup button{flex:1;color:#d8eaff;border-radius:9px;min-height:40px;font-size:13px;padding:4px}
+.switchGroup [aria-pressed=true]{background:linear-gradient(#fff2bd,#ffc354);box-shadow:inset 0 2px #fffff1,0 2px #a7651e;color:#593717;text-shadow:none}
+.orderHint{font-size:12px;text-align:left;margin:4px 6px 12px;color:#b7d8ed}
+.crew{border:1px solid #6082a3;background:#102d4880;border-radius:16px;padding:9px 10px;margin:10px 0}
+.crew .subhead,.crew .orderHint{margin:2px 4px}
+.cargo{display:flex;align-items:center;gap:5px;color:#cfedfc;font-size:13px;padding:2px}
+.cargo svg{font-size:26px}
+.cargo span{margin-left:auto;color:#92f2d9}
+.plans .row strong{white-space:nowrap}
+.ledger{padding:9px 13px;border-radius:12px;background:#102a44bf;text-align:left;margin:10px 0}
+.ledger summary{font-size:14px;color:#ffdf8d;cursor:pointer}
+.ledger small{color:#b5d5ee;float:right;padding-top:2px}
+.ledger[open] summary span:first-child,.ledger:not([open]) summary span:last-child{display:none}
+.ledger div{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px;font-variant-numeric:tabular-nums}
+.ledger i{height:7px;border-radius:5px;background:#0c1e32;flex:1}
+.ledger b{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#31a6b7,#93f2dd)}
+.ledger strong{min-width:40px;text-align:right}
 .full .action{padding:10px 13px}
 @media(max-width:540px){
  #mission{top:calc(var(--top) + 90px);width:calc(50% - 16px);max-width:none;min-height:57px}
@@ -230,13 +260,17 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 .outpost svg{font-size:38px}
 #rescue{gap:6px;background:linear-gradient(#267d86,#185364);text-shadow:0 2px #103b53;padding-left:7px}
 #rescue.urgent,.outpost.urgent{background:linear-gradient(#bf5539,#872f32);border-color:#752539}
+.outpost.breached:not(.urgent){background:linear-gradient(#ad5132,#7a2b36);border-color:#712232}
+.outpost.breached small{color:#fff4cd}
 .outpost.urgent b{color:white}
 #homebound:not([hidden]){background:linear-gradient(#23757a,#174052);border-color:#103845;justify-self:start}
-#homebound i{width:1.4em;height:1.4em;background:#ffdd77;clip-path:polygon(50% 0,94% 97%,50% 74%,6% 97%)}
+#homebound.urgent:not([hidden]){background:linear-gradient(#bd5735,#822737);border-color:#62172d}
+#homebound small{font-variant-numeric:tabular-nums;white-space:nowrap}
+#homebound i{width:1.4em;height:1.4em;flex:none;background:#ffdd77;clip-path:polygon(50% 0,94% 97%,50% 74%,6% 97%)}
 #north,#south{position:relative;overflow:hidden;font-variant-numeric:tabular-nums}
 .outpost b{text-align:right}
 .outpost.urgent b small{color:#fff3c7}
-.outpost.urgent i{position:absolute;bottom:0;left:0;height:4px;background:#ffdb66}
+#north.urgent i,#south.urgent i{position:absolute;bottom:0;left:0;height:4px;background:#ffdb66}
 #skill b{position:absolute;top:-6px;right:-5px;border-radius:12px;border:2px solid #233454;background:#345472;color:#fff;padding:3px 6px;font:800 11px/1 system-ui;text-shadow:none;white-space:nowrap}
 #skill.inRange b{background:#ffe282;color:#3f281c}
 #skill.inRange:not([hidden]){border-color:#ffdc72}
@@ -317,7 +351,7 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 #skill:not([hidden]){position:absolute;bottom:calc(var(--bottom) + 212px);right:var(--gap);height:83px;width:83px;border-radius:50%;border:3px solid #94f5ff;background:linear-gradient(#318cb5,#28357e);box-shadow:0 3px #142347,inset 0 2px #c1faff8c;text-shadow:0 2px #102851;font-size:14px;line-height:1}
 #skill svg{display:block;font-size:46px;margin:-4px auto 1px}
 @media(max-width:950px){
- #stock{gap:15px;left:55%}
+ #stock{gap:15px}
  #stock div,#stock #stone{font-size:17px;min-width:78px;padding-right:9px;height:36px}
  #stock svg,#stock #gold svg,#stock #stone svg{font-size:39px;margin-right:4px;margin-left:-7px}
  #boss:not([hidden]){gap:7px;padding:4px 10px 4px 4px}
@@ -388,7 +422,7 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
 @media(min-width:541px) and (max-height:450px){
  :root{--gap:10px;--top:max(7px,env(safe-area-inset-top));--bottom:max(10px,env(safe-area-inset-bottom))}
  header{left:max(var(--gap),env(safe-area-inset-left));right:max(var(--gap),env(safe-area-inset-right))}
- #stock{left:53%;gap:9px}
+ #stock{gap:9px}
  #mission,#raid{top:calc(var(--top) + 49px);line-height:1.3;font-size:12px}
  #mission{padding:5px 7px}
  #raid{padding:2px 7px 3px 3px}
@@ -410,4 +444,108 @@ p{font-size:14px;color:#dcf1ff;margin:10px 0;line-height:1.7}
  #skill svg,#drum svg{font-size:32px}
  #mend:not([hidden]){bottom:calc(var(--bottom) + 78px);right:calc(var(--gap) + 68px)}
  #skill:not([hidden])~#mend:not([hidden]){right:calc(var(--gap) + 136px)}
+}
+/* Keep a real gap between the stock and tools when resources grow. */
+@media(min-width:541px) and (max-width:619px){
+ header{gap:8px}
+ #stock{gap:8px}
+ #stock div,#stock #stone{min-width:56px;padding-right:5px;font-size:14px}
+ #stock svg,#stock #stone svg,#stock #gold svg{font-size:27px;margin-right:1px}
+ #level{display:none}
+}
+@media(min-width:781px) and (min-height:541px) and (max-height:612px){
+ #skill:not([hidden]),#drum{width:67px;height:67px;font-size:13px}
+ #skill:not([hidden]){bottom:calc(var(--bottom) + 189px)}
+ #skill svg,#drum svg{font-size:39px}
+ #mend:not([hidden]){bottom:calc(var(--bottom) + 115px);right:calc(var(--gap) + 81px)}
+}
+@media(min-width:541px) and (max-width:1020px){
+ #atlasBtn{width:44px}
+ #atlasBtn span{display:none}
+ .tools{gap:7px}
+}
+@media(max-width:780px),(max-height:540px){
+ #atlasBtn{width:35px}
+ #atlasBtn svg{font-size:27px}
+ #atlasBtn span{display:none}
+}
+@media(max-width:540px){
+ #atlasBtn{position:absolute;left:0;top:51px;width:92px;height:32px;gap:5px;font-size:13px}
+ #atlasBtn span{display:inline}
+}
+section.panel:has(.atlas){width:min(458px,100%);padding:15px}
+.atlas h2{margin:0;font-size:21px}
+.mapClock{display:flex;justify-content:space-between;font-size:13px;color:#f2f8ff;margin:8px 3px}
+.mapClock small{font-size:12px;color:#aef5e6}
+.mapChart{position:relative;width:100%;box-shadow:0 0 0 2px #0a213c,0 3px 0 #7792aa;border-radius:16px;overflow:hidden;background:#dbebf6;text-shadow:none}
+.mapChart>svg{display:block;width:100%;height:100%}
+.deposit{position:absolute;display:grid;place-content:center;transform:translate(-50%,-50%);padding:3px 6px;color:#f5fbff;background:#164768;border:1.5px solid #a2f6ff;border-radius:12px;box-shadow:0 2px 0 #10314e,0 3px 6px #17456955;font-size:13px;line-height:1.24;min-width:52px;min-height:42px}
+.deposit:hover,.deposit:focus-visible{background:#036f82}
+.deposit:disabled{opacity:1;background:#587087;border-color:#deeaf1}
+.deposit small{display:block;color:#9af1fd;font-size:12px}
+.mapLegend{display:flex;justify-content:space-between;gap:2px;margin:11px 3px;font-size:12px;color:#dfedf9}
+.mapLegend span{display:flex;align-items:center;gap:4px}
+.mapLegend span::before{content:"";width:9px;height:9px;border-radius:50%;background:#ed4e35;border:1px solid white}
+.mapLegend span:nth-child(2)::before{background:#007b84}
+.mapLegend span:nth-child(3)::before{background:#00e6fa;transform:rotate(45deg);border-radius:1px;border-color:#207eac}
+.mapLegend span:nth-child(4)::before{background:#ff9784;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.mapLegend span:nth-child(5)::before{background:#ff9731;border-color:#ffe5a9}
+.mapOrders{display:flex;gap:6px}
+.mapOrders button,.mapTowers button{border:1px solid #699cb9;border-radius:11px;min-height:42px;font-size:13px;background:#244d6a;flex:1;box-shadow:0 2px #142c46}
+.mapOrders button{background:linear-gradient(#318785,#18626e);border-color:#59bbbd;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.mapOrders svg{font-size:23px;margin-right:5px}
+.mapTowers{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.mapTowers button{display:flex;gap:7px;align-items:center;text-align:left;padding:6px 7px}
+.mapTowers svg{font-size:32px}
+.mapTowers small{display:block;font-size:11px;color:#b1def4}
+.atlas .action{padding:8px 17px;font-size:14px}
+@media(max-width:415px){
+ .deposit{min-width:44px;min-height:38px;border-radius:10px;font-size:11px;padding:3px}
+ .deposit small,.mapLegend{font-size:11px}
+ .mapTowers button{padding:5px 3px;font-size:12px;gap:4px}
+ .mapTowers svg{font-size:24px}
+ .mapOrders button{font-size:12px}
+ .mapOrders svg{font-size:19px;margin-right:3px}
+ .atlas .subhead{font-size:13px}
+ .atlas .subhead small{font-size:11px}
+ .atlas .action{padding:8px 12px}
+}
+@media(max-width:383px){
+ .mapOrders{display:grid;grid-template-columns:repeat(2,1fr)}
+ .mapOrders button{min-height:38px}
+ .mapOrders button:only-child{grid-column:span 2}
+ .mapOrders button:first-child:nth-last-child(3){grid-column:span 2}
+}
+/* The chart keeps its world aspect ratio. On short, wide screens all
+   orders are next to the chart so a player can see the route while choosing. */
+@media(min-width:541px) and (max-height:770px) and (orientation:landscape){
+ #overlay:has(.atlas){padding:6px max(8px,env(safe-area-inset-left),env(safe-area-inset-right))}
+ section.panel:has(.atlas){width:min(810px,100%);padding:12px;max-height:calc(100dvh - 12px)}
+ .atlas{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:6px 15px;align-items:center}
+ .atlas h2,.atlas .mapClock,.mapOrders,.atlas .subhead,.mapTowers,.atlas .mapActions{grid-column:2}
+ .mapChart{grid-column:1;grid-row:1/6;align-self:end;justify-self:center;max-width:calc((100dvh - 84px) * 80 / 68)}
+ .mapLegend{grid-column:1;grid-row:6;margin:0;align-self:start;font-size:11px}
+ .atlas h2{font-size:18px}
+ .mapClock,.atlas .subhead,.mapTowers,.atlas .action{margin:0}
+ .mapClock,.atlas .subhead{font-size:13px}
+ .atlas .mapClock{padding-right:39px}
+ .mapOrders{display:grid;grid-template-columns:repeat(2,1fr)}
+ .mapOrders button{min-height:36px}
+ .mapOrders button:only-child,.mapOrders button:first-child:nth-last-child(3){grid-column:span 2}
+ .mapTowers button{gap:4px;padding:4px;font-size:12px}
+ .mapTowers svg{font-size:25px}
+ .mapActions{display:flex;gap:8px;justify-content:center}
+ .atlas .action{padding:7px 12px}
+}
+@media(min-width:541px) and (max-width:683px) and (orientation:landscape),(min-width:541px) and (max-height:390px){
+ .atlas{grid-template-columns:minmax(0,1fr) minmax(242px,1fr);gap:5px 10px}
+ .atlas .subhead small,.mapClock small,.mapTowers small,.deposit small{font-size:10px}
+ .deposit{min-width:41px;min-height:35px;font-size:11px;padding:2px}
+ .mapLegend{font-size:10px}
+ .mapLegend span{gap:2px}
+ .mapLegend span:before{width:7px;height:7px}
+ .mapTowers button{font-size:11px;min-height:38px;padding:3px}
+ .mapTowers svg{font-size:22px}
+ .mapOrders button{min-height:33px;font-size:12px}
+ .atlas .action{padding:6px 10px;font-size:13px}
 }

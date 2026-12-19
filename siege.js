@@ -10,11 +10,12 @@ export const forecast=s=>fronts(s)+' · '+(cats[s.wave]?cats[s.wave].name+' + '+
 
 // All combat timers use simulated play time. The snapshot contains no scene objects.
 function waveStats(minFire=100){
- return {kills:0,wounds:0,fireLoss:0,gateLoss:0,drums:0,elapsed:0,stops:0,repairs:0,minFire}
+ return {kills:0,wounds:0,fireLoss:0,gateLoss:0,drums:0,elapsed:0,stops:0,repairs:0,minFire,
+  byTower:pads.map(()=>0),byHero:0,byDrum:0}
 }
 export function newSiege(){
  const slots=()=>pads.map(()=>0)
- return {version:3,wave:1,wait:60,fire:100,towers:slots(),cool:slots(),types:slots(),branches:slots(),survey:-1,skill:0,wall:0,gate:[0,0],talent:0,
+ return {version:3,wave:1,wait:60,fire:100,towers:slots(),cool:slots(),types:slots(),branches:slots(),orders:slots(),survey:-1,skill:0,wall:0,gate:[0,0],talent:0,
   active:false,failed:false,drum:0,enemies:[],shots:[],kills:0,stats:waveStats()}
 }
 function attackLimit(b,wall,gate=gateZ){return (wall?gate+.96:1.84)+(b.boss?.22:0)}
@@ -47,6 +48,7 @@ export const ramSide=wave=>wave%2?-1:1
 export const ramNotice=s=>s.wave<3?'':(s.wave>=6?'双门':ramSide(s.wave)<0?'北门':'南门')+'撞门熊'
 export const repairsLeft=s=>s.active?Math.max(0,(s.talent===3?2:1)-s.stats.repairs):Infinity
 export const bearZ=b=>b.side*b.distance
+export const breached=b=>b.hp>0&&b.delay<=0&&b.distance<gateZ
 export const incoming=s=>s.enemies.filter(b=>b.hp>0&&b.delay<=0)
 // Both melee attacks need a clear line past the barricade and the fire pit.
 export function canReach(b,player,range,s){
@@ -126,10 +128,14 @@ function interrupt(s,b,emit){
  b.rushed=true;b.rush=0;b.target='';s.stats.stops++
  emit('stop',b)
 }
-export function damage(s,b,n,emit){
+export function damage(s,b,n,emit,source='hero'){
  if(b.hp<=0||b.delay>0)return
- b.hp=Math.max(0,b.hp-n);b.flash=.16
- emit('hit',b,n)
+ const dealt=Math.min(b.hp,n)
+ b.hp-=dealt;b.flash=.16
+ if(source==='hero')s.stats.byHero+=dealt
+ else if(source==='drum')s.stats.byDrum+=dealt
+ else s.stats.byTower[source]+=dealt
+ emit('hit',b,dealt)
  if(!b.hp){interrupt(s,b,emit);s.kills++;s.stats.kills++;emit('repel',b)}
 }
 export function drum(s,emit){
@@ -139,7 +145,7 @@ export function drum(s,emit){
  s.drum=s.talent===2?9:12;s.stats.drums++
  for(const b of bears){
   interrupt(s,b,emit)
-  damage(s,b,15,emit)
+  damage(s,b,15,emit,'drum')
   b.stun=2;b.distance=Math.min(spawnZ,b.distance+3.1);b.windup=0;b.target='';b.hit=0
   if(b.distance>=gateZ)b.insideGate=false
  }
@@ -160,16 +166,25 @@ export function needsShot(s,b){
  for(const shot of s.shots)if(shot.target===b.id)remaining-=shot.damage
  return remaining>0
 }
+export function towerInRange(s,i,b){
+ const pad=pads[i],sniper=s.types[i]===0&&s.branches[i]===2
+ // The two original outposts cover a strip along both approaches.
+ return (i<2?b.distance:Math.hypot(pad.x-b.x,pad.z-bearZ(b)))<=(sniper?19:i<2?13.6:11.5)
+}
 function towerTarget(s,i,sniper,exclude){
- let target=null
+ const order=s.orders[i]
+ let target=null,best=Infinity
  for(const b of s.enemies){
-  if(!b.hp||b.delay>0||exclude.includes(b))continue
-  const pad=pads[i]
-  const range=i<2?b.distance:Math.hypot(pad.x-b.x,pad.z-bearZ(b))
-  if(range>(sniper?19:i<2?13.6:11.5))continue
-  const priority=enemy=>sniper&&(enemy.boss||enemy.ram)?enemy.distance-25:enemy.distance
-  if(target&&priority(b)>=priority(target))continue
-  if(needsShot(s,b))target=b
+  if(!b.hp||b.delay>0||exclude.includes(b)||!towerInRange(s,i,b))continue
+  // Preserve the original tie-break in auto. Orders affect only the next
+  // launch, with urgent rams first on that side, then normal tower priorities.
+  let rank=b.distance-(sniper&&(b.boss||b.ram)?25:0)
+  if(order===b.side){
+   rank-=64
+   if(b.target==='rush'&&chargeLeft(b)<=rushTime)rank-=32
+  }
+  if(rank>=best||!needsShot(s,b))continue
+  target=b;best=rank
  }
  return target
 }
@@ -203,7 +218,7 @@ function impactShot(s,shot,target,emit){
   if(b!==target&&(!radius||Math.hypot(b.x-target.x,bearZ(b)-bearZ(target))>radius))continue
   if(kind==='ice')frost(b,branch===2?.72:0)
   if(kind==='shell'&&branch===2)b.stun=Math.max(b.stun,.8)
-  damage(s,b,Math.round(shot.damage*(b===target||kind==='shell'&&branch===1?1:.65)),emit)
+  damage(s,b,Math.round(shot.damage*(b===target||kind==='shell'&&branch===1?1:.65)),emit,shot.weapon?'hero':shot.tower)
  }
 }
 export function tick(s,dt,emit,player=null){

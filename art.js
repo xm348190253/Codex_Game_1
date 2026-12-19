@@ -303,29 +303,31 @@ export function firepit(p){
   for(const a of [-1,1])log(layer,0,0,a*.33,1.44,.144)
  }
  bake(g);lamplight(soft(p,0,0,2.7,2.7,0xff9f39,.84,.05),.53)
- const flames=[]
  const halo=glow(p,0,1.18,.46,3.15,0xff750c,.5)
  glow(p,0,1.02,.64,1.52,0xffb31b,.66)
- for(let j=0;j<12;j++){
-  const a=j*2.39,r=j%3*.195
-  const geo=new T.SphereGeometry(1,7,6)
-  const v=geo.attributes.position
-  for(let k=0;k<v.count;k++){
-   const y=v.getY(k),s=.82-.68*y
-   v.setXYZ(k,v.getX(k)*s+.33*y*y,y,v.getZ(k)*s)
-  }
-  const m=mesh(p,geo,0xff9321,Math.sin(a)*r,.77,Math.cos(a)*r,.34,.55,.35)
-  m.material=new T.MeshBasicMaterial({color:[0xff5b09,0xff9811,0xffd321][j%3]})
-  m.castShadow=false;flames.push(m)
+ const geo=new T.SphereGeometry(1,7,6),v=geo.attributes.position
+ for(let k=0;k<v.count;k++){
+  const y=v.getY(k),s=.82-.68*y
+  v.setXYZ(k,v.getX(k)*s+.33*y*y,y,v.getZ(k)*s)
  }
- for(let j=0;j<3;j++){
-  const m=flames[j+3].clone();m.position.z=.44;m.position.x=(j-1)*.243
-  m.material=new T.MeshBasicMaterial({color:0xfff7a3});p.add(m);flames.push(m)
- }
+ const flames=new T.InstancedMesh(geo,new T.MeshBasicMaterial(),15)
+ flames.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ flames.boundingSphere=new T.Sphere(new T.Vector3(0,1.2,0),1.9)
+ p.add(flames)
+ const parts=Array.from({length:15},(_,i)=>{
+  const a=i*2.39,r=i%3*.195,m=new T.Object3D()
+  m.position.set(i<12?Math.sin(a)*r:(i-13)*.243,0,i<12?Math.cos(a)*r:.44)
+  flames.setColorAt(i,new T.Color(i<12?[0xff5b09,0xff9811,0xffd321][i%3]:0xfff7a3))
+  return m
+ })
  const light=new T.PointLight(0xff7b13,6,4);light.position.y=1.3;p.add(light)
  return t=>{
-  flames.forEach((m,i)=>{const h=(i>=12?.38:.86-(i%3)*.2)+.131*Math.sin(t*8+i*2)
-   m.scale.set(i>=12?.16:.294,h,.26);m.position.y=.59+h*.79;m.rotation.z=Math.sin(t*5+i)*.27})
+  parts.forEach((m,i)=>{
+   const h=(i>=12?.38:.86-(i%3)*.2)+.131*Math.sin(t*8+i*2)
+   m.scale.set(i>=12?.16:.294,h,.26);m.position.y=.59+h*.79;m.rotation.z=Math.sin(t*5+i)*.27
+   m.updateMatrix();flames.setMatrixAt(i,m.matrix)
+  })
+  flames.instanceMatrix.needsUpdate=true
   halo.material.opacity=.46+Math.sin(t*6)*.065
   light.intensity=6+Math.sin(t*7)
  }

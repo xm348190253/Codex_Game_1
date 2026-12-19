@@ -609,7 +609,7 @@ function guardFire(){
  advance(.8)
  verify(state.wood===10,'tapping hidden plot does not spend repair wood')
  show('pause')
- verify($('content').innerHTML.includes('v1.1'),'visible release version')
+ verify($('content').innerHTML.includes('v1.2.0</small>')&&$('content').innerHTML.includes('按 M')&&$('content').innerHTML.includes('维修木'),'visible release version and map controls')
  cmd('medals')
  verify(page==='medals'&&$('content').innerHTML.includes('西桥救援 0 人'),'medals panel')
  state.saved=3;state.finishNight=6;show('medals')
@@ -617,6 +617,10 @@ function guardFire(){
  cmd('back')
 }
 const scenarios={
+ mapTrip,mapBack,mapGuard,mapRescue,rescueRetry,timeToTurn,reselectMine,mapAtRest,idleRendering,routeEstimates,
+ towerOrders,towerOrderReload,gateIncursion,incomingGuard,archerPriorities,battleLedger,ledgerReload,
+ workerPriority,workerDay,workerNight,crewQuota,crewSwitch,
+ discardOrders,deviceLoss,passengerDetour,woodRoute,woodWork,woodFinish,returnToBed,wakeAtHome,fullBagClaim,cancelSurvey,
  archerBlock,dualRush,splitVolley,departMine,mineInProgress,resumeMining,checkYield,
  shareForest,surveyTrip,resumeSurvey,escortTrip,resumeEscort,
  mineBudget,resumeHome,returnControls,

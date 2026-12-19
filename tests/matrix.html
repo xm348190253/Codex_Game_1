@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>雪松营地 · 多尺寸 WebGL 复查</title>
+<style>
+body{background:#12273b;color:#e2f4ff;font:14px/1.5 system-ui;margin:12px}a{color:#ffdc91}
+iframe{border:none;vertical-align:top;flex:none}#stats{font-weight:bold;font-size:17px;margin:10px 0}
+section{display:flex;gap:12px}#report{min-width:320px;margin:0;white-space:pre-wrap;color:#ffdda1}
+</style>
+<!-- MENU -->
+<div id="stats" role="status"></div>
+<section><pre id="report"></pre><iframe title="固定画面" name="matrix"></iframe></section>
+<script>
+const sizes=[[320,568],[360,740],[375,667],[390,844],[414,896],[540,720],[568,320],[667,375],[740,360],[844,390],[541,500],[600,520],[768,1024],[800,600],[900,600],[1024,768],[1280,720],[1440,900],[344,650],[576,720],[675,460],[781,580],[901,620],[951,580],[1021,640]]
+const modes=['lost','atlas','escort','check','contact','warning','route','field','wealth','mines','guard','crew','ledger','start','harvest','defense','shop','pause']
+const frame=document.querySelector('iframe'),stats=document.querySelector('#stats'),report=document.querySelector('#report')
+let group=0,size=0,n=0,failed=0
+function measure(){
+ const [w,h]=sizes[size]
+ frame.width=w;frame.height=h
+ requestAnimationFrame(()=>frame.contentWindow.postMessage('measure',location.origin))
+}
+function next(){
+ stats.textContent='正在检查 '+modes[group]+'　'+n+' / '+sizes.length*modes.length
+ frame.src='/scene?'+modes[group]
+}
+addEventListener('message',e=>{
+ if(e.origin!==location.origin||e.source!==frame.contentWindow)return
+ if(e.data==='ready')return measure()
+ const {w,h,issue}=e.data
+ if(w!==sizes[size][0]||h!==sizes[size][1])throw Error('意外的测试尺寸 '+w+' × '+h)
+ n++
+ if(issue){report.textContent+=modes[group]+' '+w+'×'+h+'　'+issue+'\n';failed++}
+ stats.textContent='检查 '+modes[group]+'　'+n+' / '+sizes.length*modes.length+'　异常 '+failed+' 组'
+ if(++size<sizes.length)return measure()
+ size=0
+ if(++group<modes.length)return next()
+ stats.textContent='完成 '+n+' 组，发现 '+failed+' 组布局问题'
+})
+next()
+</script>

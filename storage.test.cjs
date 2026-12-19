@@ -61,12 +61,22 @@ async function test(){
  const raid={active:true,enemies:[enemy]}
  const map={...bare,v:2,mines:Array(6).fill(0)}
  for(const bad of [
+  {reserveFirst:1},
+  {siege:{orders:[0,0,0]}},
+  {siege:{orders:[0,0,'1',0]}},
+  {siege:{orders:[0,-2,0,0]}},
+  {siege:{orders:[0,1,0,0],towers:[1,0,0,0]}},
   {siege:{active:true,enemies:[]}},
   {siege:{...raid,enemies:[{...enemy,target:'rush'}]}},
   {siege:{...raid,enemies:[{...enemy,boss:'no'}]}},
   {siege:{...raid,enemies:[{...enemy,cat:5,cast:2,casts:1}]}},
   {world:{...map,trip:{kind:'mine',id:6,elapsed:1}}},
   {world:{...map,trip:{kind:'mine',id:1,elapsed:2}}},
+  {world:{...map,trip:{kind:'tree',id:1,swing:-1}}},
+  {world:{...map,trip:{kind:'tree',id:1,swing:1}}},
+  {world:{...map,trip:{kind:'tree',id:-1,swing:0}}},
+  {world:{...map,trip:{kind:'shelter',id:1}}},
+  {world:{...map,trip:{kind:'shelter',id:4}},stage:5},
   {world:{...map,trip:{kind:'invalid'}}}
  ]){
   const raw=JSON.stringify(bad)
@@ -134,6 +144,38 @@ async function test(){
 
  const denied=()=>{throw Error('storage unavailable')}
  const {getItem,setItem}=localStorage
+ // The backup may be the last playable copy after a damaged primary.
+ files.set(key,'{');files.set(backup,JSON.stringify(legacy))
+ const interrupted=newTab()
+ localStorage.setItem=(k,v)=>k===key?denied():setItem(k,v)
+ assert.equal(interrupted.reset(),false)
+ assert.equal(files.get(key),'{')
+ assert.equal(files.get(backup),JSON.stringify(legacy),'failed reset must preserve the recoverable backup')
+ localStorage.setItem=setItem
+ assert.ok(interrupted.recover())
+ assert.deepEqual(newTab().data,legacy)
+ files.clear()
+ const transient=newTab()
+ assert.ok(transient.save(legacy))
+ assert.ok(transient.save(next))
+ const lastBackup=files.get(backup)
+ localStorage.setItem=(k,v)=>k===key?denied():setItem(k,v)
+ assert.equal(transient.save(max),false)
+ assert.equal(files.get(backup),lastBackup,'failed update must not replace a distinct backup')
+ assert.ok(transient.save(next),'an unchanged snapshot is already stored')
+ assert.equal(transient.save(max),false)
+ assert.equal(transient.issues.length,2,'a second storage failure remains visible after a successful retry')
+ localStorage.setItem=setItem
+ for(const bad of [{version:4},{version:'3'},{wall:1,gate:[66,0]},{survey:0,towers:[1,0,0,0]}]){
+  const raw=JSON.stringify({siege:bad})
+  files.set(key,raw)
+  const rejected=newTab()
+  assert.deepEqual(rejected.issues,[['corrupt',true]])
+  assert.equal(rejected.save({}),false)
+  assert.equal(files.get(key),raw)
+ }
+ files.clear()
+ console.log('Interrupted writes preserve both snapshots, incompatible siege data cannot overwrite them')
  localStorage.getItem=denied
  const noStorage=newTab()
  assert.deepEqual(noStorage.issues,[['unavailable',false]])

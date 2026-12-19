@@ -18,8 +18,10 @@ function validWorld(w,stage,enemyCount){
  if(w.v===2&&(!Array.isArray(w.mines)||w.mines.length!==6||!w.mines.every(n=>number(n)&&n<=35)))return false
  if(w.trip!=null){
   const trip=w.trip
-  if(w.v!==2||!record(trip)||!['mine','sled','survey','camp'].includes(trip.kind))return false
+  if(w.v!==2||!record(trip)||!['mine','sled','survey','camp','tree','shelter'].includes(trip.kind))return false
   if(trip.kind==='mine'&&(!integer(trip.id,5)||w.mines[trip.id]!==0||!number(trip.elapsed)||trip.elapsed>=2))return false
+  if(trip.kind==='tree'&&(!treeId(trip.id)||!number(trip.swing)||trip.swing>=1))return false
+  if(trip.kind==='shelter'&&!integer(trip.id,Math.min(stage,3)))return false
  }
  if(!number(w.attackClock)||!number(w.healing)||w.healing>=1)return false
  if(w.prey!=null&&!integer(w.prey,enemyCount-1))return false
@@ -38,6 +40,7 @@ function validWorld(w,stage,enemyCount){
 
 function validSiege(s){
  if(!record(s)||!fields(s,['active','failed'],bool)||s.active&&s.failed)return false
+ if(!fields(s,['version'],v=>integer(v,3))||s.survey>=0&&s.towers?.[s.survey])return false
  if(!fields(s,['wall'],level)||!fields(s,['wave'],n=>integer(n)&&n>0)||
     !fields(s,['fire'],n=>integer(n,100))||!fields(s,['wait','drum','kills'],number)||
     !fields(s,['talent'],level)||!fields(s,['prepDuration'],n=>[36,42,45,50,60].includes(n)))return false
@@ -46,9 +49,12 @@ function validSiege(s){
     s.cool!==undefined&&!slots(s.cool,number)&&!pair(s.cool,number)||
     !fields(s,['survey'],n=>n===-1||integer(n,3))||!fields(s,['skill'],number)||
     !fields(s,['types','branches'],xs=>slots(xs,n=>integer(n,2)))||
+    !fields(s,['orders'],xs=>slots(xs,n=>n===-1||n===0||n===1))||
+    s.orders?.some((v,i)=>v&&!s.towers?.[i])||
     s.branches?.some((v,i)=>v&&s.towers?.[i]!==4)||
-    s.gate!==undefined&&!pair(s.gate,n=>integer(n,195)))return false
+    s.gate!==undefined&&!pair(s.gate,n=>integer(n,(s.wall??3)*65)))return false
  if(s.stats!==undefined&&(!record(s.stats)||!fields(s.stats,['stops','repairs'],n=>integer(n))||!fields(s.stats,['minFire'],n=>integer(n,100))||
+   !fields(s.stats,['byDrum','byHero'],number)||!fields(s.stats,['byTower'],xs=>slots(xs,number))||
    !['kills','wounds','fireLoss','gateLoss','drums','elapsed'].every(k=>number(s.stats[k]))))return false
  const {enemies=[],shots=[]}=s
  if(!Array.isArray(enemies)||enemies.length>10||s.active&&!enemies.length||!Array.isArray(shots))return false
@@ -78,7 +84,7 @@ function valid(data){
   fields(data,['stone'],n=>integer(n))&&fields(data,['bow','staff'],bool)&&
   fields(data,['forged'],n=>integer(n,62)&&!(n&1))&&
   fields(data,['held'],n=>integer(n,data.weapon??0)||n===4&&data.bow||n===5&&data.staff)&&fields(data,['lowFire'],n=>integer(n,100))&&
-  fields(data,['kit','carrying','talentDue'],bool)&&fields(data,['reserve'],level)&&
+  fields(data,['kit','carrying','talentDue','reserveFirst'],bool)&&fields(data,['reserve'],level)&&
   fields(data,['wood'],n=>integer(n,10+6*(data.bag??0)))&&
   fields(data,['paid'],n=>integer(n,siteCost[stage]-1))&&
   fields(data,['muted','started','firstChoice'],bool)&&
@@ -124,20 +130,49 @@ export function openStorage(key,onIssue=()=>{}){
  }
  function commit(value,mode){
   if(request||!current())return false
-  if(mode==='save'&&value===previous)return true
+  if(mode==='save'&&value===previous){lastIssue='';return true}
+  let staged=false,oldBackup
   try{
    const raw=encode(JSON.parse(value))
-   if(mode==='save'&&expected!==null)localStorage.setItem(backup,expected)
-   if(mode==='reset')localStorage.removeItem(backup)
+   if(mode==='save'&&expected!==null){
+    oldBackup=localStorage.getItem(backup)
+    localStorage.setItem(backup,expected)
+    staged=true
+   }
    // Also protect file:// and other contexts without Web Locks.
    if(!current())return false
    localStorage.setItem(key,raw)
+   staged=false
+   // A corrupt primary can leave this as the player's only playable copy.
+   // Remove it only once the reset has actually reached the primary slot.
+   if(mode==='reset'){
+    if(read()!==raw)return conflict()
+    try{localStorage.removeItem(backup)}
+    catch(error){
+     if(read()===raw){
+      if(expected===null)localStorage.removeItem(key)
+      else localStorage.setItem(key,expected)
+     }
+     throw error
+    }
+   }
    expected=raw;previous=value
    if(!current())return false
    lastIssue=''
    if(mode!=='save'){closed=true;release()}
    return true
-  }catch{return warn('unavailable')}
+  }catch{
+   if(staged){
+    try{
+     // Do not undo another tab's newer snapshot during recovery.
+     if(read()===expected&&localStorage.getItem(backup)===expected){
+      if(oldBackup===null)localStorage.removeItem(backup)
+      else localStorage.setItem(backup,oldBackup)
+     }
+    }catch{}
+   }
+   return warn('unavailable')
+  }
  }
  function check(){
   if(closed)return false

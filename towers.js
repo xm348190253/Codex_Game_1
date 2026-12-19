@@ -5,6 +5,12 @@ export const pads=[
  {x:1.63,z:6.15,name:'南门'}
 ]
 export const towerAt=i=>pads[i]
+export const orderLabel=side=>side<0?'北门优先':side>0?'南门优先':'自动'
+export function assignTower(s,i,side){
+ if(s.failed||!Number.isInteger(i)||!pads[i]||!s.towers[i]||![-1,0,1].includes(side))return false
+ s.orders[i]=side
+ return true
+}
 export const towerTypes=[
  {name:'连弩塔',icon:'tower',tip:'快速射击，优先狙击靠近篝火的敌人',damage:[0,9,15,22,28],branches:[
   ['风羽连弩','齐射三支箭，分别攻击不同目标'],

@@ -1,7 +1,8 @@
 // Projected markers are anchored at the middle of their bottom edge.
 // Try the projected point first, then the nearest free edge or corner.
-export function fitMarker(x,y,w,h,width,height,avoid){
+export function fitMarker(x,y,w,h,width,height,avoid,strict=false){
  const gap=7,half=w/2,minX=half+gap,maxX=width-minX,minY=h+gap,maxY=height-gap
+ if(strict&&(minX>maxX||minY>maxY))return null
  x=Math.max(minX,Math.min(maxX,x))
  y=Math.max(minY,Math.min(maxY,y))
  function clear(a,b){
@@ -22,5 +23,5 @@ export function fitMarker(x,y,w,h,width,height,avoid){
    if(d<distance&&clear(a,b)){best=[a,b];distance=d}
   }
  }
- return best
+ return strict&&distance===Infinity?null:best
 }
